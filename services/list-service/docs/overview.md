@@ -16,7 +16,7 @@ totalidad para el MVP.
 
 ## Endpoints implementados
 
-- `GET /lists` — lista las listas de un propietario, paginadas por `ownerId` y ordenadas por actividad.
+- `GET /lists` — lista las listas del usuario autenticado, paginadas y ordenadas por actividad.
 - `POST /lists` — crea una lista vacía.
 - `GET /lists/{id}` — obtiene el detalle de una lista con sus ítems.
 - `PATCH /lists/{id}` — renombra una lista.
@@ -28,6 +28,11 @@ totalidad para el MVP.
 > El detalle del contrato (parámetros, respuestas, errores) vive en
 > [`api-contract.yaml`](./api-contract.yaml); aquí solo se lista qué hay
 > implementado.
+
+Todas las operaciones comprueban la propiedad del recurso frente al JWT: el
+propietario se deriva del sujeto del token validado como OAuth2 Resource
+Server *stateless*, y un recurso ajeno responde `403 OWNER_MISMATCH`
+([ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
 
 Los errores siguen un contrato único: RFC 9457 `ProblemDetail`
 (`application/problem+json`) con extensión `code` y un catálogo estable de
@@ -56,7 +61,9 @@ es la fuente de detalle (tablas, constraints, relaciones y diagrama ER).
   database-per-service ([ADR-002](../../../docs/adr/ADR-002-database-per-service-pattern.md)).
 - _Servicios:_ `product-service`, consultado por REST en el alta de ítems para
   resolver el nombre del producto como snapshot `display_name`. Integración de
-  solo lectura: `list-service` no escribe en el dominio de productos.
+  solo lectura: `list-service` no escribe en el dominio de productos y propaga
+  la identidad del usuario (`Authorization`), la correlación
+  (`X-Correlation-Id`) y el idioma (`Accept-Language`) de la petición entrante.
 
 ## Deudas abiertas
 
@@ -82,16 +89,13 @@ es la fuente de detalle (tablas, constraints, relaciones y diagrama ER).
 
 ## Fuera de alcance
 
-- **Autorización de lectura (pendiente de autenticación real).** Las lecturas (`GET /lists/{id}`) no
-  comprueban propiedad: cualquiera que conozca el identificador puede leer una
-  lista. Es un hueco aceptado de forma consciente mientras
-  el propietario es un placeholder sin identidad real
-  ([ADR-006](../../../docs/adr/ADR-006-identificacion-propietario-sin-autenticacion.md));
-  se cierra con la autenticación real y la autorización por membresía.
-- **Colaboración y membresía.** La compartición de listas entre
-  colaboradores queda fuera del MVP, sin campos reservados en el contrato; se
-  añadirá de forma aditiva con el modelo real de identidad. Se registra
-  como alcance diferido en el [ROADMAP](../../../ROADMAP.md).
+- **Colaboración y membresía.** Con el modelo de identidad verificada ya
+  incorporado
+  ([ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)),
+  la compartición de listas entre colaboradores queda fuera del MVP, sin
+  campos reservados en el contrato; se añadirá de forma aditiva en su evolución
+  de dominio correspondiente. Se registra como alcance diferido en el
+  [ROADMAP](../../../ROADMAP.md).
 - **`snapshot_locale`.** El snapshot `display_name` es monolingüe: el idioma se
   resuelve al vuelo en `product-service` reenviando `Accept-Language`, y
   `list-service` solo conserva el nombre resultante. Añadir un
