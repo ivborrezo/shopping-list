@@ -117,6 +117,12 @@ pasa a ser el `public_id` (UUID) del producto.
 placeholder de ADR-006): los servicios de dominio no generan ids de usuario
 y no se refactoriza `ownerId` en este ADR.
 
+> **Enmienda:** la identidad ya proviene del claim `sub` del JWT emitido por
+> Keycloak y verificado en cada servicio
+> ([ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+> Los servicios de dominio siguen sin generar ids de usuario: el UUID llega
+> en el token.
+
 ### Decisión 8 — Las FKs internas siguen en `Long`
 
 Las FKs internas (`category_id`, `based_on_base_id`, etc.) siguen siendo
@@ -253,15 +259,18 @@ aplicación (UUID v7). La columna sigue sin `DEFAULT` ni trigger.
 ## Documentación relacionada
 
 - **[ADR-006](ADR-006-identificacion-propietario-sin-autenticacion.md)** —
-  el placeholder `owner_id`/`user_id` como UUID provisto por el IdP; los
-  servicios de dominio no generan ids de usuario.
+  el placeholder `owner_id`/`user_id` que
+  [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)
+  sustituye por la identidad verificada del token; los servicios de dominio
+  no generan ids de usuario.
 - **[ADR-012](ADR-012-modelo-productos-base-vs-usuario.md)** — el modelo de
   productos base vs usuario y las secuencias independientes de
   `base_product`/`user_product` que motivan el `public_id`.
 - **[ADR-013](ADR-013-favoritos-y-recientes-detalle-de-implementacion.md)** —
-  la referencia polimórfica `(product_id, product_type)` y las filas
-  huérfanas de favoritos/recientes que condicionan el snapshot
-  `product_public_id` nullable.
+  la referencia polimórfica al producto por su identidad externa
+  (`product_type`, `product_public_id`), con la columna `NOT NULL`, y las
+  filas huérfanas de favoritos/recientes que se conservan al borrar el
+  producto.
 - **[`services/product-service/docs/api-contract.yaml`](../../services/product-service/docs/api-contract.yaml)** —
   el contrato HTTP donde el identificador externo se expone como `id`
   (UUID string).
