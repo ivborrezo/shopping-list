@@ -45,8 +45,8 @@ añadirá de forma aditiva `based_on_user_id` nullable con FK a
 `user_product.id` y un `CHECK` que lo haga mutuamente excluyente con
 `based_on_base_id` ([ADR-012](./docs/adr/ADR-012-modelo-productos-base-vs-usuario.md)).
 
-Trigger: cuando exista modelo de amistad/identidad real (autenticación
-real y relaciones sociales).
+Trigger: cuando exista un modelo de amistad real (relaciones sociales entre
+usuarios).
 
 ### Disparador de recientes limitado al toggle de favorito
 
@@ -78,16 +78,16 @@ enforcement todavía. Se activarán cuando exista un modelo real de
 compartición (listas colaborativas, relaciones sociales)
 ([ADR-012](./docs/adr/ADR-012-modelo-productos-base-vs-usuario.md)).
 
-Trigger: se diseña el enforcement de compartición (autenticación real y
-modelo de compartición).
+Trigger: se diseña el modelo de compartición y su enforcement.
 
 ### Rate limiting en memoria por instancia
 
-El rate limiting del borde usa un token bucket en memoria, con un cubo por IP
-de socket y por proceso. El cupo no se comparte entre instancias ni sobrevive
-a un reinicio: con más de una réplica el cupo efectivo se multiplica, y detrás
-de un proxy la IP del socket deja de identificar al cliente real. La
-limitación está aceptada en
+El rate limiting del borde usa un token bucket en memoria, con un cubo por
+usuario autenticado (`user:<uuid>`) y, en tráfico sin identidad válida, por
+IP de socket (`ip:<addr>`). El cupo no se comparte entre instancias ni
+sobrevive a un reinicio: con más de una réplica el cupo efectivo se
+multiplica, y para el tráfico anónimo detrás de un proxy la IP del socket
+deja de identificar al cliente real. La limitación está aceptada en
 [ADR-017](./docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md).
 
 Trigger: el despliegue pasa a tener más de una réplica del borde o coloca un

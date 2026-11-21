@@ -100,8 +100,8 @@ destinatario — son responsabilidad de `notification-service` en el
 momento de consumo, no del evento en el momento de publicación:
 
 - El `locale` de cada usuario se resolverá contra la fuente de
-  identidad (Keycloak, cuando exista autenticación real), que ya está prevista
-  para soportar los tres idiomas del proyecto.
+  identidad (Keycloak, [ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)),
+  que ya está prevista para soportar los tres idiomas del proyecto.
 - Los colaboradores de una lista se resolverán consultando la
   información de membresía de la lista (vía API síncrona a
   `list-service`, o un mecanismo a definir cuando exista colaboración

@@ -58,8 +58,8 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 - **Distinción entre roles de usuario** (usuario estándar vs.
   administrador). Ambos perfiles acceden al sistema por el mismo canal
   y protocolo; la diferencia es una cuestión de autorización a nivel de
-  rol (Keycloak, cuando exista autenticación real), no de arquitectura
-  de contenedores.
+  rol que resuelve el proveedor de identidad, no de arquitectura de
+  contenedores.
 
 ---
 
@@ -102,9 +102,9 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 | React App | Auth Service | Síncrono | OIDC/HTTPS | Inicia el flujo de login (redirección OIDC). |
 | API Gateway | product-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
 | API Gateway | list-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
-| API Gateway | Auth Service | Síncrono | OIDC/HTTPS | Validación de tokens de acceso (cuando exista autenticación real). |
+| API Gateway | Auth Service | Síncrono | OIDC/HTTPS | Sesión OAuth2/OIDC del navegador y validación de tokens de acceso `Bearer`; cada servicio de dominio vuelve a validar el token en destino ([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)). |
 | Auth Service | auth-db | Síncrono | JDBC/SQL | Lectura/escritura de usuarios, credenciales, roles y realms. |
-| Auth Service | OAuth Provider | Síncrono | OIDC/HTTPS | Delega la autenticación en un proveedor externo (ej. Google). |
+| Auth Service | OAuth Provider | Síncrono | OIDC/HTTPS | Patrón de delegación de la autenticación en un proveedor externo (ej. Google) que Keycloak permite; el realm local actual no configura proveedores federados. |
 | product-service | product-db | Síncrono | JDBC/SQL | Lectura/escritura del catálogo de productos y categorías. |
 | list-service | list-db | Síncrono | JDBC/SQL | Lectura/escritura de listas e ítems de lista. |
 | list-service | product-service | Síncrono | REST/HTTPS | Consulta puntual de producto referenciado (sin join entre BDs). |
@@ -117,7 +117,7 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 |---|---|
 | 🟢 Verde | **Implementado** — contenedor activo en el sistema actual (MVP: product-service y list-service con sus bases de datos, y api-gateway) |
 | 🟡 Amarillo | Roadmap — Frontend (React App) |
-| 🟣 Morado | Roadmap — Seguridad (Auth Service y su base de datos) |
+| 🟣 Morado | **Implementado** — Seguridad (Auth Service con su base de datos: OAuth2/OIDC sobre Keycloak) |
 | 🟠 Naranja | Roadmap — Mensajería y notificaciones (Message Broker, Notification Service) |
 | ⚫ Gris (borde discontinuo) | Sistema externo, fuera del límite del sistema ShoppingList |
 | ⬛ Pizarra | Actor humano |
@@ -131,16 +131,21 @@ continuas, que indican el **flujo síncrono principal de la petición**.
 
 | Contenedor | Puerto interno | Publicación en el host | Acceso |
 |---|---|---|---|
-| API Gateway | `8080` | `8080` | Clientes externos, único puerto HTTP publicado |
+| API Gateway | `8080` | `8080` | Clientes externos; punto de entrada de la API de negocio |
+| auth-service | `8080` | `127.0.0.1:8083` | Loopback, para las redirecciones OIDC del navegador |
 | product-service | `8081` | Ninguna | Solo red interna de Compose |
 | list-service | `8082` | Ninguna | Solo red interna de Compose |
+| auth-db | `5432` | `127.0.0.1:5436` | Loopback, para depuración |
 | product-db | `5432` | `127.0.0.1:5434` | Loopback, para depuración |
 | list-db | `5432` | `127.0.0.1:5435` | Loopback, para depuración |
 
-El gateway es el único punto de entrada HTTP del sistema desplegado. Los
-servicios de dominio se resuelven por su nombre DNS dentro de la red de
-Compose y las bases de datos se enlazan explícitamente a loopback para
-permitir la depuración desde el host sin exponerlas en la red.
+El gateway es el único punto de entrada de la API de negocio. `auth-service`
+publica su puerto HTTP en loopback (`127.0.0.1:8083`) para que el navegador
+complete las redirecciones OIDC contra `localhost`, y las bases de datos
+—incluida `auth-db`— se enlazan explícitamente a loopback para permitir la
+depuración desde el host sin exponerlas en la red. Los servicios de dominio
+se resuelven por su nombre DNS dentro de la red de Compose y no son
+alcanzables desde el host.
 
 ---
 
@@ -157,16 +162,19 @@ comparten el mismo contenedor lógico.
 Implementado. Es el único punto de entrada del Frontend hacia el backend:
 enruta las peticiones a `product-service` y `list-service` y concentra las
 políticas transversales del borde —normalización de `X-Correlation-Id`,
-contrato de error propio, CORS, rate limiting por IP de socket, tope de
-cuerpo y timeouts—. Los servicios de dominio quedan en la red interna y no
-publican su puerto HTTP. Aplica el patrón **API Gateway** y es el punto donde
-se integrará la validación de tokens de Auth Service cuando exista
-autenticación real; esa validación es una capacidad futura, no una política
-del estado actual.
+contrato de error propio, CORS, rate limiting por usuario autenticado con
+fallback a la IP de socket, tope de cuerpo y timeouts—. Los servicios de
+dominio quedan en la red interna y no publican su puerto HTTP. Aplica el
+patrón **API Gateway** y es el punto donde se resuelve la identidad de la
+petición con dos canales: la sesión OAuth2/OIDC del navegador y la
+cabecera `Authorization: Bearer` de los clientes API. Esa validación en el
+borde no sustituye la de los servicios de dominio, que verifican de nuevo
+firma y claims como OAuth2 Resource Server
+([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
 
 ### Auth Service (Keycloak)
-Aplica el patrón **Identity Provider externalizado**. Aunque se muestra
-con una única caja, internamente Keycloak gestiona su propio modelo de
+Implementado. Aplica el patrón **Identity Provider externalizado**. Aunque se
+muestra con una única caja, internamente Keycloak gestiona su propio modelo de
 roles y realms — ese detalle no corresponde a este nivel. Su
 comunicación con el OAuth Provider externo (ej. Google) ilustra el
 patrón de **Federated Identity / Social Login**.
@@ -201,8 +209,9 @@ independientemente del resultado de esa decisión.
 Message Broker y los traduce en notificaciones multicanal. El evento
 describe el hecho ocurrido y no incluye `locale` ni destinatarios:
 `notification-service` resuelve el idioma de cada destinatario en el
-momento del consumo, contra la fuente de identidad (cuando exista
-autenticación real). Ver
+momento del consumo, contra la fuente de identidad
+([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+Ver
 `docs/events/event-architecture.md`.
 
 ### Bases de datos (product-db, list-db, auth-db)
