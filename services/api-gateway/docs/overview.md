@@ -42,7 +42,9 @@ autenticación:
 
 Los contratos declaran el borde como servidor y describen las respuestas que
 el propio gateway puede generar, de forma que un cliente generado desde ellos
-entiende tanto un error de negocio como un rechazo del borde.
+entiende tanto un error de negocio como un rechazo del borde. Representan la
+seguridad `Bearer` del canal de cliente API; la sesión OAuth2 del navegador es
+propia del borde y no forma parte de los contratos.
 
 En el despliegue, la superficie de diagnóstico se reduce a
 `GET /actuator/health`, expuesto en todos los perfiles para el healthcheck de

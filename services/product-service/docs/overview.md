@@ -36,6 +36,10 @@ database-per-service ([ADR-002](../../../docs/adr/ADR-002-database-per-service-p
 > [`api-contract.yaml`](./api-contract.yaml); aquí solo se lista qué hay
 > implementado.
 
+El contrato documenta la autenticación `Bearer` del canal de cliente API, tal
+como declaran sus `securitySchemes`; la sesión OAuth2 del navegador es una
+capacidad del `api-gateway` y queda fuera del contrato OpenAPI de dominio.
+
 La identidad se valida como OAuth2 Resource Server *stateless*: el propietario
 se deriva del sujeto del JWT y las operaciones sobre productos de usuario
 comprueban la propiedad frente al token

@@ -29,6 +29,10 @@ totalidad para el MVP.
 > [`api-contract.yaml`](./api-contract.yaml); aquí solo se lista qué hay
 > implementado.
 
+El contrato documenta la autenticación `Bearer` del canal de cliente API, tal
+como declaran sus `securitySchemes`; la sesión OAuth2 del navegador es una
+capacidad del `api-gateway` y queda fuera del contrato OpenAPI de dominio.
+
 Todas las operaciones comprueban la propiedad del recurso frente al JWT: el
 propietario se deriva del sujeto del token validado como OAuth2 Resource
 Server *stateless*, y un recurso ajeno responde `403 OWNER_MISMATCH`
