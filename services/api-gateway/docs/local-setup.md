@@ -141,8 +141,8 @@ docker compose up -d
 ```
 
 Esto levanta los siete contenedores del sistema: `auth-db` y `auth-service`
-(el proveedor de identidad), las dos bases de datos de dominio, los dos
-servicios de dominio y el gateway. La imagen del gateway fija el perfil
+(el proveedor de identidad), `product-db`, `product-service`, `list-db`,
+`list-service` y `api-gateway`. La imagen del gateway fija el perfil
 `docker`, resuelve los servicios por DNS interno y publica el `8080`; el
 proveedor de identidad queda enlazado a `127.0.0.1:8083` para las
 redirecciones OIDC del navegador.
@@ -184,8 +184,10 @@ local y recorre los escenarios de autenticación, aislamiento por propietario y
 autorización por rol a través del `8080`. Comprueba además que el gateway es el
 único punto de entrada de la API, que `auth-service` (`127.0.0.1:8083`) y las
 bases de datos —incluida `auth-db`— quedan en loopback y que los servicios de
-dominio no publican su puerto HTTP. Necesita `docker`, `curl`, `sed`, `tr` y
-`base64` en el `PATH`:
+dominio no publican su puerto HTTP. El cierre añade un smoke con token real:
+obtiene un token nuevo con `e2e-client` y comprueba que `GET /lists` responde
+`200` con la lista creada por el usuario semilla. Necesita `docker`, `curl`,
+`sed`, `tr` y `base64` en el `PATH`:
 
 ```bash
 ./scripts/verify-compose.sh

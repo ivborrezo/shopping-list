@@ -147,11 +147,11 @@ Si `envFile` no resuelve rutas relativas en tu sistema, usa
 docker compose up -d
 ```
 
-Esto levanta los siete contenedores del sistema: las dos bases de datos de
-dominio (`shopping-list-product-db` y `shopping-list-list-db`), `auth-db` y
-`auth-service` (el proveedor de identidad), los dos servicios
-(`shopping-list-product-service` y `shopping-list-list-service`) y el
-`shopping-list-api-gateway`. Toda la API se consume por
+Esto levanta los siete contenedores del sistema: `auth-db` y `auth-service`
+(el proveedor de identidad), `shopping-list-product-db`,
+`shopping-list-product-service`, `shopping-list-list-db`,
+`shopping-list-list-service` y `shopping-list-api-gateway`. Toda la API se
+consume por
 `http://localhost:8080`; los servicios de dominio no publican su puerto HTTP
 en el host y `auth-service` queda en `127.0.0.1:8083` para las redirecciones
 OIDC.

@@ -77,6 +77,10 @@ puedes copiarlo a mano. Sin token, la API responde `401 UNAUTHENTICATED`. El
 login de navegador se inicia en
 `http://localhost:8080/oauth2/authorization/keycloak`.
 
+El script [`verify-compose.sh`](../../scripts/verify-compose.sh) automatiza la
+verificación del despliegue compuesto y cierra con este mismo smoke: obtiene un
+token real con `e2e-client` y comprueba una lectura autenticada de `/lists`.
+
 ## Parar y limpiar
 
 ```bash
