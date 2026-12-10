@@ -3,16 +3,23 @@ package dev.ivborrezo.shoppinglist.gateway.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ivborrezo.shoppinglist.gateway.security.GatewaySecurityProperties;
+import dev.ivborrezo.shoppinglist.testsupport.TestJwksServer;
+import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
+import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -24,7 +31,7 @@ import org.springframework.util.ClassUtils;
  * <p>Cubre el arranque integrado: el contexto levanta sin cliente de Config Server en el classpath
  * y sin resolver el discovery del proveedor OIDC, el registro del cliente enlaza las URIs
  * explícitas del perfil (autorización pública por {@code localhost} y backchannel por el DNS
- * interno) y el endpoint de rutas no queda accesible sin credenciales.
+ * interno) y el endpoint de rutas no queda accesible sin credenciales ni se publica con ellas.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -35,6 +42,8 @@ class DockerProfileIntegrationIT {
   private static final String PUBLIC_REALM = "http://localhost:8083/realms/shopping-list";
 
   private static final String INTERNAL_REALM = "http://auth-service:8080/realms/shopping-list";
+
+  private static final TestJwksServer JWKS = TestJwksServer.start();
 
   private final WebTestClient webTestClient;
 
@@ -63,6 +72,19 @@ class DockerProfileIntegrationIT {
     this.clientRegistrationRepository = clientRegistrationRepository;
     this.securityProperties = securityProperties;
     this.resourceServerIssuerUri = resourceServerIssuerUri;
+  }
+
+  @DynamicPropertySource
+  static void jwks(DynamicPropertyRegistry registry) {
+    // El backchannel del perfil docker apunta a auth-service, inalcanzable desde el test. Se
+    // sustituye solo el JWKS del Resource Server por el del par RSA de prueba; el emisor y los
+    // metadatos del cliente siguen enlazados por el perfil que se está verificando.
+    registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWKS::jwksUri);
+  }
+
+  @AfterAll
+  static void stopJwks() {
+    JWKS.stop();
   }
 
   @Test
@@ -120,5 +142,25 @@ class DockerProfileIntegrationIT {
         .expectBody()
         .jsonPath("$.code")
         .isEqualTo("UNAUTHENTICATED");
+  }
+
+  @Test
+  void routesEndpoint_isNotExposedUnderDockerProfileWithValidToken() {
+    // La configuración base solo publica health y el perfil docker no añade el endpoint de rutas,
+    // a diferencia del perfil local. Con credenciales válidas la petición supera la seguridad y
+    // el endpoint no registrado responde 404 con el contrato de error del borde.
+    String token =
+        TestJwtFactory.token().subject(TestUsers.USER_1).issuer(PUBLIC_REALM).roles("USER").build();
+
+    webTestClient
+        .get()
+        .uri("/actuator/gateway/routes")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNotFound()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("ROUTE_NOT_FOUND");
   }
 }
