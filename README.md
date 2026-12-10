@@ -215,7 +215,7 @@ verificado y no se envía en la petición.
 
 | Documento | Descripción |
 |---|---|
-| [Arquitectura de eventos](./docs/events/event-architecture.md) | Qué eventos existen, quién los publica y quién los consumirá, y por qué. Documento provisional, pendiente de la elección de message broker |
+| [Arquitectura de eventos](./docs/events/event-architecture.md) | Qué eventos existen, cómo los emite el dominio, quién los consumirá y por qué. El dominio emite al puerto de publicación y el adapter vigente lo registra en logging; el transporte por broker queda pendiente de `ADR-XXF6`. Documento provisional |
 | [Convenciones de logging](./docs/logging.md) | Detalle completo de logging: criterio MDC vs. structured key-value, formato de salida por perfil y ciclo de vida del `correlationId`. Documento provisional hasta la fase de observabilidad |
 
 ### Contratos de API (diseño, Design-First)

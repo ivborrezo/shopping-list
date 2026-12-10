@@ -10,7 +10,9 @@ Servicio de gestión de listas de la compra y sus ítems. Expone la API REST de
 listas e ítems, persiste sobre la base de datos dedicada `list-db` mediante
 migraciones Flyway, resuelve de forma de solo lectura el nombre del producto
 contra `product-service` como snapshot `display_name` al añadir un ítem, y
-publica los eventos de dominio de listas e ítems. El contrato está definido
+emite los eventos de dominio de listas e ítems al puerto de publicación: el
+adapter vigente los registra en logging y el transporte asíncrono por broker
+queda pendiente de `ADR-XXF6`. El contrato está definido
 Design-First en [`api-contract.yaml`](./api-contract.yaml) e implementado en su
 totalidad para el MVP.
 
@@ -77,7 +79,8 @@ es la fuente de detalle (tablas, constraints, relaciones y diagrama ER).
 
 - **Disparador de recientes.** El segundo disparador de recientes
   (`last_used_at`) depende de que `product-service` consuma el evento
-  `list.item.added` (fase de mensajería y notificaciones); hasta entonces el único camino hacia la marca de
+  `list.item.added`; hoy ese consumidor es solo previsto, no implementado.
+  Hasta entonces el único camino hacia la marca de
   reciente es el toggle de favorito
   ([ADR-013](../../../docs/adr/ADR-013-favoritos-y-recientes-detalle-de-implementacion.md)).
 - **`product.deleted`.** El borrado de un `user_product` referenciado desde un
