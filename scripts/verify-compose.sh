@@ -176,6 +176,18 @@ assert_payload_contains() {
   grep -q -- "$expected" <<<"$payload" || fail "$context no contiene '$expected'"
 }
 
+# Valida el flujo completo token real -> gateway -> list-service con una lectura.
+assert_real_token_smoke() {
+  local list_id="$1"
+  local jwt status
+
+  jwt="$(fetch_access_token "$USER_EMAIL" "$USER_CREDENTIAL")"
+  [[ -n "$jwt" ]] || fail "el smoke no obtuvo access_token para ${USER_EMAIL}"
+  status="$(request GET /lists "$jwt")"
+  assert_status 200 "$status" "GET /lists con token real"
+  assert_body_contains "\"id\":\"${list_id}\"" "GET /lists con token real"
+}
+
 assert_oidc_endpoints() {
   local discovery="${AUTH_URL}/realms/${REALM}/.well-known/openid-configuration"
   local base="${AUTH_URL}/realms/${REALM}/protocol/openid-connect"
@@ -294,8 +306,6 @@ main() {
   user_product_id="$(location_id)"
   assert_body_contains "\"ownerId\":\"${USER_ID}\"" "POST /user-products"
 
-  status="$(request GET /lists "$user_jwt")"
-  assert_status 200 "$status" "GET /lists"
   status="$(request GET "$user_list_location" "$user_jwt")"
   assert_status 200 "$status" "GET ${user_list_location}"
   status="$(request GET "$user_product_location" "$user_jwt")"
@@ -366,6 +376,9 @@ main() {
   assert_tcp_reachable 127.0.0.1 5435 "list-db"
   assert_tcp_reachable 127.0.0.1 5436 "auth-db"
   assert_tcp_reachable 127.0.0.1 8083 "auth-service"
+
+  printf 'verify-compose: smoke del token real de extremo a extremo\n'
+  assert_real_token_smoke "$user_list_id"
 
   printf 'verify-compose: OK\n'
 }
