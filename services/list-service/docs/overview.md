@@ -105,9 +105,11 @@ es la fuente de detalle (tablas, constraints, relaciones y diagrama ER).
   [ROADMAP](../../../ROADMAP.md).
 - **`snapshot_locale`.** El snapshot `display_name` es monolingüe: el idioma se
   resuelve al vuelo en `product-service` reenviando `Accept-Language`, y
-  `list-service` solo conserva el nombre resultante. Añadir un
-  `snapshot_locale` que fije el idioma del snapshot queda fuera de alcance hasta
-  que exista el requisito.
+  `list-service` solo conserva el nombre resultante. El idioma usado no se
+  persiste, así que el locale original no puede reconstruirse; añadir un
+  `snapshot_locale` que lo fije queda fuera de alcance hasta que exista el
+  requisito
+  ([ADR-LS-001](./adr/ADR-LS-001-snapshot-display-name-list-item.md)).
 - **Outbox/Saga.** La coordinación transaccional distribuida entre servicios
   queda fuera de alcance mientras la integración con `product-service` siga
   siendo de solo lectura; su resolución llegará ligada a la deuda de

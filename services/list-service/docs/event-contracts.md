@@ -44,6 +44,11 @@ Ejemplo de mensaje completo:
 Los ejemplos de cada evento muestran el objeto `payload`; el envelope que lo
 transporta es siempre el descrito arriba.
 
+Cuando un evento incluye `displayName`, es el snapshot monolingüe del ítem: el
+locale con el que se resolvió el nombre no se persiste ni forma parte del
+payload, así que el idioma original no puede reconstruirse
+([ADR-LS-001](./adr/ADR-LS-001-snapshot-display-name-list-item.md)).
+
 ### `list.created`
 
 Disparado por `POST /lists`.

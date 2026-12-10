@@ -244,7 +244,9 @@ productos.
   caída o indisponibilidad de `product-service` responde
   `503 PRODUCT_SERVICE_UNAVAILABLE`.
 - **Snapshot monolingüe:** el nombre se congela en el idioma de la petición
-  del alta y no se re-traduce después.
+  del alta y no se re-traduce después. El locale usado no se persiste: solo
+  queda el texto resultante, por lo que el idioma original no puede
+  reconstruirse.
 
 ---
 
