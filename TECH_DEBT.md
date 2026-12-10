@@ -107,6 +107,87 @@ el consumo actualiza el estado con CAS fuera del lock del mapa.
 Trigger: se revisa el limitador al introducir un store compartido o si se
 observa una ráfaga superior al cupo atribuible a la purga.
 
+### Cookie de sesión sin flag `Secure`
+
+La cookie `SESSION` del canal de navegador se emite con `HttpOnly` y
+`SameSite=Lax`, pero sin `Secure`, porque el desarrollo local sirve HTTP y el
+flag está pensado para transporte TLS. Es una decisión consciente mientras no
+exista TLS: activar el flag forma parte del endurecimiento del canal de sesión
+([ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+
+Trigger: primer perfil con TLS o despliegue en producción por HTTPS.
+
+### Límite de cuerpo frente a `Transfer-Encoding: chunked`
+
+`api-gateway.max-body-size` acota hoy la petición comparando el
+`Content-Length`; un cuerpo enviado con `Transfer-Encoding: chunked` no declara
+esa longitud y no queda cubierto por la comprobación. La política de tamaño se
+acepta con esa limitación conocida, pendiente de verificar cómo aplicar el
+límite a cuerpos chunked (por ejemplo, contando bytes durante el streaming)
+([ADR-017](./docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md)).
+
+Trigger: revisión de la política de tamaño del borde o primer incidente
+relacionado con el tamaño de una petición.
+
+### Validación de `X-Correlation-Id` en los servicios de dominio
+
+El borde normaliza `X-Correlation-Id` —UUID canónico o generación propia—,
+pero los servicios de dominio reutilizan la cabecera recibida sin validar su
+formato, tanto para el MDC como para las llamadas internas. Es consciente: los
+servicios no publican su puerto y solo son alcanzables por la red de Compose y
+a través del borde
+([ADR-017](./docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md)).
+
+Trigger: primera exposición directa de un servicio de dominio fuera del
+gateway.
+
+### Inyección de `Clock` en favoritos y recientes
+
+Las marcas `created_at` de favoritos y `last_used_at` de recientes se escriben
+con `Instant.now()` en la capa de aplicación, sin un `Clock` inyectable. El
+`DEFAULT` de la columna actúa como red de seguridad y la lógica actual no
+necesita tiempo determinista; sustituirlo por un `Clock` es un cambio local
+([ADR-013](./docs/adr/ADR-013-favoritos-y-recientes-detalle-de-implementacion.md)).
+
+Trigger: necesidad de pruebas deterministas de expiración u orden temporal, o
+el refactor rutinario que toque ese código.
+
+### `DataIntegrityViolationException` acotada a la constraint de duplicado
+
+El alta de un ítem traduce cualquier `DataIntegrityViolationException` a
+`DUPLICATE_LIST_ITEM`, aunque la violación provenga de otra constraint. Con el
+esquema actual, la única unicidad *aplicable* en esa operación es la del ítem
+repetido (`uk_list_item_product`); la otra restricción única,
+`uk_list_item_public_id`, solo podría violarse por una colisión de UUID,
+despreciable. El mapeo acierta en la práctica; se acepta hasta que el esquema
+añada otra restricción.
+
+Trigger: primera migración que añada otra constraint de unicidad que deba
+mapearse a un error distinto.
+
+### `e2e-client` y `grant_type=password` limitados a desarrollo
+
+El cliente público `e2e-client` del realm local habilita el grant de
+contraseña para que el script de verificación del despliegue compuesto y las
+comprobaciones manuales obtengan tokens sin navegador. Es una comodidad
+exclusiva del entorno local: un despliegue real no debe habilitar ese grant ni
+reutilizar ese cliente
+([ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+
+Trigger: primer entorno desplegable fuera de local.
+
+### Handler CSRF estándar frente a `XorServerCsrfTokenRequestAttributeHandler`
+
+El canal de sesión usa `ServerCsrfTokenRequestAttributeHandler` con la cookie
+`XSRF-TOKEN` legible por JavaScript. La variante XOR reduce la exposición del
+token cuando se refleja en respuestas comprimidas; el borde no sirve HTML que
+lo incruste, así que se mantiene el handler estándar y la valoración queda
+abierta
+([ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+
+Trigger: revisión de seguridad del canal de sesión; hasta entonces se mantiene
+la decisión actual.
+
 ## Decisiones opcionales
 
 Decisiones tomadas que admiten una alternativa razonable en el futuro, sin
