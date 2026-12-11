@@ -188,6 +188,19 @@ abierta
 Trigger: revisión de seguridad del canal de sesión; hasta entonces se mantiene
 la decisión actual.
 
+### Ruido de apagado del fork de Surefire/Failsafe
+
+Al finalizar `mvn verify` puede aparecer `Surefire is going to kill self fork
+JVM. The exit has elapsed 30 seconds after System.exit(0)`, incluso cuando el
+build termina con exit 0 y los tests pasan. Es ruido de apagado, no un fallo:
+el fork no drena a tiempo y el plugin lo termina tras el margen que indica el
+mensaje. La hipótesis pendiente de confirmar es que el apagado graceful de los
+`WebTestClient` supera ese margen; el diagnóstico no está cerrado.
+
+Trigger: diagnosticar la causa antes de tocar la configuración de
+Surefire/Failsafe, o si el ruido empieza a enmascarar fallos reales; en su caso,
+ajustar la configuración del fork.
+
 ## Decisiones opcionales
 
 Decisiones tomadas que admiten una alternativa razonable en el futuro, sin
