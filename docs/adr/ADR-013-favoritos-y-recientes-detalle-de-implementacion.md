@@ -35,6 +35,12 @@ sigue:
 plano en el body, validado solo en formato, sin tabla de usuarios que lo
 respalde.
 
+> **Enmienda:** con [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)
+> el identificador de usuario (`user_id`/`owner_id`) se deriva del JWT
+> verificado y ya no viaja en el cuerpo; la identidad y la propiedad se
+> comprueban en cada operación. Se mantiene que no hay tabla de usuarios que
+> lo respalde: el almacén de identidad lo gestiona el proveedor.
+
 ## Decisiones
 
 ### Decisión 1 — PK compuesta `(user_id, product_id, product_type)` sin FK física
@@ -213,7 +219,9 @@ al toggle de favorito").
   integridad se resuelve por validación en aplicación.
 - **[ADR-006](ADR-006-identificacion-propietario-sin-autenticacion.md)** —
   el placeholder `owner_id`/`user_id` sin tabla de usuarios que respalde el
-  identificador.
+  identificador, superado por
+  [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md) en
+  favor de la identidad verificada del token.
 - **[ADR-012](ADR-012-modelo-productos-base-vs-usuario.md)** — el modelo de
   productos base vs usuario que motiva la PK externa compuesta
   `(product_id, product_type)` y que difiere a este ADR el detalle de

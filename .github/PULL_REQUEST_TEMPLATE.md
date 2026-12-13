@@ -20,9 +20,9 @@ referénciala (`Closes #N`)._
 - [ ] **Actualicé `services/<svc>/docs/overview.md` si cambié contrato,
       esquema o endpoints** (`api-contract.yaml` / `database-schema.md`
       si aplica), siguiendo la
-      [plantilla de overview](docs/contributing/service-overview-template.md)
+      [plantilla de overview](../docs/contributing/service-overview-template.md)
 - [ ] Título de la PR siguiendo Conventional Commits (ver
-      [commits.md](docs/contributing/commits.md))
+      [commits.md](../docs/contributing/commits.md))
 
 > Este checklist es una guía de revisión, no un gate técnico: los ítems
 > no se verifican automáticamente en CI.

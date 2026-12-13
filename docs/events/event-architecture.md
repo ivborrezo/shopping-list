@@ -3,9 +3,11 @@
 > **Estado:** documento provisional. Cubre la relación productor-consumidor
 > y el catálogo de eventos de dominio, de forma agnóstica al broker
 > concreto. La elección de broker (`ADR-XXF6-eleccion-message-broker`)
-> sigue pendiente. La convención de nombrado ya está formalizada en
-> `ADR-005-convencion-nombrado-eventos` (Aceptado), adoptada de facto en
-> este documento desde su primera versión.
+> sigue pendiente: hoy el dominio emite al puerto de publicación y el
+> adapter vigente (`LoggingDomainEventPublisher`) registra el evento en
+> logging, sin transporte asíncrono. La convención de nombrado ya está
+> formalizada en `ADR-005-convencion-nombrado-eventos` (Aceptado), adoptada
+> de facto en este documento desde su primera versión.
 > `notification-service`
 > (fase de mensajería y notificaciones) no existe todavía: las entradas de
 > "consumidores" de eventos con valor de notificación reflejan el consumidor
@@ -13,27 +15,26 @@
 
 ## Qué cubre este documento, y qué no
 
-Este documento es el mapa a nivel de sistema de la comunicación
-**asíncrona** entre servicios: qué eventos existen, quién los publica,
-quién los consume (o consumirá) y por qué. No sustituye a otros
-documentos ya existentes en la convención del proyecto — los
-complementa, cada uno a un nivel de detalle distinto:
+Este documento es el mapa a nivel de sistema del canal **asíncrono** previsto
+entre servicios: qué eventos existen, quién los emite, quién los consumirá y
+por qué. No sustituye a otros documentos ya existentes en la convención del
+proyecto — los complementa, cada uno a un nivel de detalle distinto:
 
-- **`docs/architecture/c4-level2-containers.md`**: confirma *que* existe
-  un canal de comunicación asíncrona entre contenedores (ej. "list-service
-  publica eventos de dominio → broker → notification-service los
-  consume"), sin desglosar los eventos concretos que viajan por él.
-- **Este documento**: desglosa *qué* eventos concretos viajan por ese
-  canal, quién publica y consume cada uno, y su propósito de negocio.
+- **`docs/architecture/c4-level2-containers.md`**: confirma *que* el diseño
+  prevé un canal de comunicación asíncrona entre contenedores (ej. "list-service
+  emite eventos de dominio → broker → notification-service los
+  consumirá"), sin desglosar los eventos concretos que viajarán por él.
+- **Este documento**: desglosa *qué* eventos concretos alimentarán ese
+  canal, quién los emite y quién los consumirá, y su propósito de negocio.
   Es la vista de relaciones, no de estructura exacta de datos.
 - **`<servicio>/docs/event-contracts.md`**: el schema exacto del
   payload — nombres de campos, tipos, formato — de los eventos que ese
-  servicio concreto publica. Es la vista de contrato de **productor**.
+  servicio concreto emite. Es la vista de contrato de **productor**.
 
 ### El hueco del contrato de consumidor
 
 La convención actual de `event-contracts.md` cubre únicamente el lado
-productor ("servicios que publican eventos"). No existe todavía un
+productor ("servicios que emiten eventos"). No existe todavía un
 documento equivalente para el lado consumidor. Mientras
 `notification-service` no exista, este documento asume ese
 papel de forma ligera, listando qué consumidor está previsto para cada
@@ -65,7 +66,7 @@ Shopify).
 
 ## Campos obligatorios de todo evento
 
-Todo evento publicado por cualquier servicio debe incluir, además de su
+Todo evento emitido por cualquier servicio debe incluir, además de su
 payload específico:
 
 - **`eventType`**: el nombre del evento según la convención anterior
@@ -97,11 +98,11 @@ colaboradores de la lista afectada (solo lleva su `listId`).
 
 Ambos datos — `locale` de cada destinatario y quién es cada
 destinatario — son responsabilidad de `notification-service` en el
-momento de consumo, no del evento en el momento de publicación:
+momento de consumo, no del evento en el momento de la emisión:
 
 - El `locale` de cada usuario se resolverá contra la fuente de
-  identidad (Keycloak, cuando exista autenticación real), que ya está prevista
-  para soportar los tres idiomas del proyecto.
+  identidad (Keycloak, [ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)),
+  que ya está prevista para soportar los tres idiomas del proyecto.
 - Los colaboradores de una lista se resolverán consultando la
   información de membresía de la lista (vía API síncrona a
   `list-service`, o un mecanismo a definir cuando exista colaboración
@@ -114,10 +115,11 @@ Ambos puntos quedan pendientes de diseño concreto para cuando
 
 ### `list-service`
 
-`list-service` es el **productor activo** de los seis eventos de esta
-tabla desde el MVP. `product-service` es el consumidor previsto de
-`list.item.added`, para el ranking de recientes (fase de mensajería y
-notificaciones).
+`list-service` es el productor de los eventos de esta tabla desde el
+MVP: los emite al puerto de publicación y el adapter vigente los registra en
+logging, con el transporte por broker pendiente de `ADR-XXF6`.
+`product-service` es el consumidor previsto de `list.item.added`, para el
+ranking de recientes, todavía no implementado.
 
 | Evento | Disparado por | Consumidor previsto | Propósito de negocio |
 |---|---|---|---|
@@ -128,23 +130,23 @@ notificaciones).
 | `list.item.removed` | `DELETE /lists/{id}/items/{itemId}` | `notification-service` | Notificar a los colaboradores de que un producto fue eliminado de la lista. |
 | `list.item.purchased` | `PATCH /lists/{id}/items/{itemId}` | `notification-service` | Notificar a los colaboradores de que un ítem fue marcado como comprado o pendiente (el mismo evento cubre ambos sentidos mediante un campo booleano en el payload, ej. `purchased: true/false`). |
 
-**Nota sobre eventos sin consumidor activo:** `list.created` y
-`list.renamed` se publican desde el MVP sin que ningún servicio los
+**Nota sobre eventos sin consumidor:** `list.created` y
+`list.renamed` se emiten desde el MVP sin que ningún servicio los
 consuma todavía. Esto es una decisión consciente, no un descuido: el
 desacoplamiento propio de la mensajería asíncrona permite instrumentar
-la publicación ahora, evitando tener que modificar el código de
+la emisión ahora, evitando tener que modificar el código de
 negocio de `list-service` retroactivamente cuando aparezca un
 consumidor futuro. `list.item.added` tiene un consumidor previsto
 (`product-service`, para el ranking de recientes) todavía no
 implementado, coherente con la entrada "Disparador de recientes
 limitado al toggle de favorito" de [`TECH_DEBT.md`](../../TECH_DEBT.md).
 `list.deleted` y `list.item.removed` siguen el mismo razonamiento: se
-publican desde ya pensando en el valor de notificación que aportarán
+emiten desde ya pensando en el valor de notificación que aportarán
 cuando `notification-service` se implemente.
 
 ### `product-service`
 
-`product-service` no publica eventos en esta fase. No se ha identificado
+`product-service` no emite eventos en esta fase. No se ha identificado
 ningún consumidor para cambios en el catálogo de productos o
 categorías: el patrón Snapshot aplicado en `list_item.display_name`
 (ver Modelo de productos) desacopla deliberadamente a `list-service` de
@@ -165,9 +167,9 @@ public interface DomainEventPublisher {
 }
 ```
 
-Esto permite implementar hoy un adapter provisional (ej.
-`LoggingDomainEventPublisher`, que simplemente registra el evento en
-el log) y sustituirlo por `KafkaDomainEventPublisher` o
+Esto permite implementar hoy el adapter vigente
+(`LoggingDomainEventPublisher`, que registra el evento en el log) y
+sustituirlo por `KafkaDomainEventPublisher` o
 `RabbitDomainEventPublisher` el día que se resuelva la elección de
 broker, sin modificar la lógica de negocio que dispara cada evento.
 

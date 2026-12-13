@@ -100,6 +100,13 @@ La decisión no atribuye al borde la autenticación ni la autorización:
 fija dónde se integrarán cuando la fase de seguridad defina el modelo de
 identidad.
 
+> **Nota:** el modelo de identidad quedó definido e implementado en
+> [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md):
+> una sesión OAuth2/OIDC de seguridad para el navegador y un canal
+> `Bearer` JWT para clientes API, ambos resueltos en el borde. La
+> autorización de negocio —roles y propiedad de los recursos— se decide en
+> los servicios de dominio, que validan el token por su cuenta.
+
 ### Decisión 3 — El límite de tasa es responsabilidad del borde
 
 El borde aplica el límite de tasa como política transversal, no cada
@@ -115,6 +122,13 @@ parte de esta decisión. El criterio para reevaluarla es doble: que haya un
 proxy delante del borde —lo que cambia cuál es la IP de origen— o que el
 despliegue tenga más de una réplica. El detalle mecanístico del límite
 vive en su implementación, no en este documento.
+
+> **Nota:** con [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)
+> la clave del limitador evolucionó de la IP del socket a `user:<uuid>`
+> para el tráfico autenticado, con `ip:<addr>` como clave de respaldo
+> cuando no hay identidad válida en la petición. El contador sigue en
+> memoria y por instancia, así que la limitación por réplicas y el criterio
+> de reevaluación de esta decisión no cambian.
 
 ### Decisión 4 — El borde normaliza el identificador de correlación
 

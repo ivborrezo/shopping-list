@@ -37,7 +37,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * <p>Ejercita las rutas reales contra dos WireMock y cubre los criterios del punto de entrada
  * único: lecturas y escrituras llegan al servicio correcto con el path íntegro, y un path no
  * expuesto responde 404 sin reenviarse. Incluye la guarda de que la tabla tiene exactamente dos
- * rutas.
+ * rutas. El propietario se deriva del token, así que no forma parte de la entrada: las pruebas no
+ * lo envían en query ni en cuerpo y solo lo esperan en las respuestas simuladas.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -118,7 +119,11 @@ class RoutingIntegrationIT {
         .expectBody(String.class)
         .isEqualTo(responseBody);
 
-    DESTINATIONS.productService().verify(getRequestedFor(urlEqualTo("/categories")));
+    DESTINATIONS
+        .productService()
+        .verify(
+            getRequestedFor(urlEqualTo("/categories"))
+                .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + BEARER_TOKEN)));
     DESTINATIONS.listService().verify(0, getRequestedFor(urlEqualTo("/categories")));
   }
 
@@ -131,7 +136,7 @@ class RoutingIntegrationIT {
 
     webTestClient
         .get()
-        .uri(uriBuilder -> uriBuilder.path("/lists").queryParam("ownerId", OWNER_ID).build())
+        .uri("/lists")
         .exchange()
         .expectStatus()
         .isOk()
@@ -140,16 +145,14 @@ class RoutingIntegrationIT {
 
     DESTINATIONS
         .listService()
-        .verify(
-            getRequestedFor(urlPathEqualTo("/lists"))
-                .withQueryParam("ownerId", equalTo(OWNER_ID.toString())));
+        .verify(getRequestedFor(urlPathEqualTo("/lists")).withoutQueryParam("ownerId"));
     DESTINATIONS.listService().verify(1, getRequestedFor(urlPathEqualTo("/lists")));
     DESTINATIONS.productService().verify(0, getRequestedFor(urlPathEqualTo("/lists")));
   }
 
   @Test
   void createList_isForwardedToListService() {
-    String requestBody = "{\"ownerId\":\"" + OWNER_ID + "\",\"name\":\"Compra de la semana\"}";
+    String requestBody = "{\"name\":\"Compra de la semana\"}";
     String responseBody =
         "{\"id\":\""
             + LIST_ID
@@ -182,7 +185,10 @@ class RoutingIntegrationIT {
 
     DESTINATIONS
         .listService()
-        .verify(postRequestedFor(urlEqualTo("/lists")).withRequestBody(equalToJson(requestBody)));
+        .verify(
+            postRequestedFor(urlEqualTo("/lists"))
+                .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + BEARER_TOKEN))
+                .withRequestBody(equalToJson(requestBody)));
   }
 
   @Test
@@ -203,55 +209,37 @@ class RoutingIntegrationIT {
         .stubFor(get(urlPathEqualTo("/user-products/favorites")).willReturn(okJson("{}")));
 
     webTestClient.get().uri("/lists/" + LIST_ID).exchange().expectStatus().isOk();
-    webTestClient
-        .post()
-        .uri(
-            uriBuilder ->
-                uriBuilder
-                    .path("/lists/" + LIST_ID + "/items")
-                    .queryParam("ownerId", OWNER_ID)
-                    .build())
-        .exchange()
-        .expectStatus()
-        .isOk();
+    webTestClient.post().uri("/lists/" + LIST_ID + "/items").exchange().expectStatus().isOk();
     webTestClient
         .post()
         .uri(
             uriBuilder ->
                 uriBuilder
                     .path("/user-products/" + PRODUCT_ID + "/favorite")
-                    .queryParam("ownerId", OWNER_ID)
                     .queryParam("productType", "BASE")
                     .build())
         .exchange()
         .expectStatus()
         .isOk();
-    webTestClient
-        .get()
-        .uri(
-            uriBuilder ->
-                uriBuilder.path("/user-products/favorites").queryParam("ownerId", OWNER_ID).build())
-        .exchange()
-        .expectStatus()
-        .isOk();
+    webTestClient.get().uri("/user-products/favorites").exchange().expectStatus().isOk();
 
     DESTINATIONS.listService().verify(getRequestedFor(urlPathEqualTo("/lists/" + LIST_ID)));
     DESTINATIONS
         .listService()
         .verify(
             postRequestedFor(urlPathEqualTo("/lists/" + LIST_ID + "/items"))
-                .withQueryParam("ownerId", equalTo(OWNER_ID.toString())));
+                .withoutQueryParam("ownerId"));
     DESTINATIONS
         .productService()
         .verify(
             postRequestedFor(urlPathEqualTo("/user-products/" + PRODUCT_ID + "/favorite"))
-                .withQueryParam("ownerId", equalTo(OWNER_ID.toString()))
-                .withQueryParam("productType", equalTo("BASE")));
+                .withQueryParam("productType", equalTo("BASE"))
+                .withoutQueryParam("ownerId"));
     DESTINATIONS
         .productService()
         .verify(
             getRequestedFor(urlPathEqualTo("/user-products/favorites"))
-                .withQueryParam("ownerId", equalTo(OWNER_ID.toString())));
+                .withoutQueryParam("ownerId"));
   }
 
   @Test
