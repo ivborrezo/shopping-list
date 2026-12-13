@@ -192,14 +192,17 @@ la decisión actual.
 
 Al finalizar `mvn verify` puede aparecer `Surefire is going to kill self fork
 JVM. The exit has elapsed 30 seconds after System.exit(0)`, incluso cuando el
-build termina con exit 0 y los tests pasan. Es ruido de apagado, no un fallo:
-el fork no drena a tiempo y el plugin lo termina tras el margen que indica el
-mensaje. La hipótesis pendiente de confirmar es que el apagado graceful de los
-`WebTestClient` supera ese margen; el diagnóstico no está cerrado.
+build termina con exit 0 y los tests pasan. La causa está confirmada: cada
+contexto Spring cacheado por los tests de integración registra su propio
+shutdown hook de Netty, así que al cerrar el fork se ejecutan del orden de
+quince hooks de unos dos segundos cada uno y el conjunto supera el margen de
+30 segundos del plugin. Es ruido de apagado estructural, no un cuelgue, y no
+afecta al resultado del build.
 
-Trigger: diagnosticar la causa antes de tocar la configuración de
-Surefire/Failsafe, o si el ruido empieza a enmascarar fallos reales; en su caso,
-ajustar la configuración del fork.
+Trigger: solo si el ruido empieza a enmascarar fallos reales o si el tiempo de
+la suite se vuelve un problema. Una mitigación posible, no aplicada, sería
+limitar la cantidad de contextos cacheados o desactivar el apagado graceful en
+los tests; la decisión no se ha tomado por ahora.
 
 ## Decisiones opcionales
 
