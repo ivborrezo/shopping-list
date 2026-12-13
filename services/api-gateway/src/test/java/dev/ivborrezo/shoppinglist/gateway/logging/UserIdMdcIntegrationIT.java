@@ -16,6 +16,7 @@ import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
 import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -70,6 +71,9 @@ class UserIdMdcIntegrationIT {
   UserIdMdcIntegrationIT(WebTestClient webTestClient) {
     this.webTestClient = webTestClient;
     this.loginClient = new OidcLoginTestClient(webTestClient, DESTINATIONS.oidcProvider());
+    // Los eventos llegan desde los hilos del servidor mientras las pruebas leen la lista.
+    this.accessLogAppender.list = new CopyOnWriteArrayList<>();
+    this.rootAppender.list = new CopyOnWriteArrayList<>();
   }
 
   @DynamicPropertySource
@@ -79,6 +83,8 @@ class UserIdMdcIntegrationIT {
 
   @BeforeEach
   void startAppenders() {
+    accessLogAppender.list.clear();
+    rootAppender.list.clear();
     accessLogAppender.start();
     accessLogger.addAppender(accessLogAppender);
     rootAppender.start();
@@ -115,7 +121,7 @@ class UserIdMdcIntegrationIT {
             .isOk()
             .returnResult();
 
-    ILoggingEvent accessLog = awaitAccessLog("/lists");
+    ILoggingEvent accessLog = awaitAccessLog("/lists", correlationId(result));
     assertThat(accessLog.getMDCPropertyMap())
         .containsEntry(CorrelationContext.USER_ID_CONTEXT_KEY, TestUsers.USER_1.toString())
         .containsEntry(
@@ -137,7 +143,7 @@ class UserIdMdcIntegrationIT {
             .isOk()
             .returnResult();
 
-    ILoggingEvent accessLog = awaitAccessLog("/lists");
+    ILoggingEvent accessLog = awaitAccessLog("/lists", correlationId(result));
     assertThat(accessLog.getMDCPropertyMap())
         .containsEntry(CorrelationContext.USER_ID_CONTEXT_KEY, TestUsers.USER_1.toString())
         .containsEntry(
@@ -148,19 +154,21 @@ class UserIdMdcIntegrationIT {
   @Test
   void anonymousRequestAfterAuthenticatedOne_doesNotInheritUserId() throws InterruptedException {
     String token = TestJwtFactory.token().subject(TestUsers.USER_1).build();
-    webTestClient
-        .get()
-        .uri("/lists")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-        .exchange()
-        .expectStatus()
-        .isOk();
-    awaitAccessLog("/lists");
-    accessLogAppender.list.clear();
+    ExchangeResult authenticated =
+        webTestClient
+            .get()
+            .uri("/lists")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
+    awaitAccessLog("/lists", correlationId(authenticated));
 
-    webTestClient.get().uri("/actuator/health").exchange().expectStatus().isOk();
+    ExchangeResult anonymous =
+        webTestClient.get().uri("/actuator/health").exchange().expectStatus().isOk().returnResult();
 
-    ILoggingEvent accessLog = awaitAccessLog("/actuator/health");
+    ILoggingEvent accessLog = awaitAccessLog("/actuator/health", correlationId(anonymous));
     assertThat(accessLog.getMDCPropertyMap())
         .doesNotContainKey(CorrelationContext.USER_ID_CONTEXT_KEY);
   }
@@ -168,24 +176,29 @@ class UserIdMdcIntegrationIT {
   @Test
   void logs_neverExposeTokensCookiesOrClientSecret() throws InterruptedException {
     String token = TestJwtFactory.token().subject(TestUsers.USER_2).build();
-    webTestClient
-        .get()
-        .uri("/lists")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-        .exchange()
-        .expectStatus()
-        .isOk();
+    ExchangeResult bearer =
+        webTestClient
+            .get()
+            .uri("/lists")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
 
     OidcLoginTestClient.LoginSession session = loginClient.login();
-    webTestClient
-        .get()
-        .uri("/lists")
-        .cookie(OidcLoginTestClient.SESSION_COOKIE, session.sessionCookie())
-        .exchange()
-        .expectStatus()
-        .isOk();
+    ExchangeResult sessionRequest =
+        webTestClient
+            .get()
+            .uri("/lists")
+            .cookie(OidcLoginTestClient.SESSION_COOKIE, session.sessionCookie())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
 
-    awaitAccessLog("/lists");
+    awaitAccessLog("/lists", correlationId(bearer));
+    awaitAccessLog("/lists", correlationId(sessionRequest));
     rootAppender.stop();
     List<String> loggedValues = rootAppender.list.stream().map(this::rendered).toList();
 
@@ -203,16 +216,25 @@ class UserIdMdcIntegrationIT {
     return message + " " + mdc;
   }
 
-  private ILoggingEvent awaitAccessLog(String path) throws InterruptedException {
+  private ILoggingEvent awaitAccessLog(String path, String correlationId)
+      throws InterruptedException {
     long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
     while (System.nanoTime() < deadlineNanos) {
       for (ILoggingEvent event : accessLogAppender.list) {
-        if (event.getFormattedMessage().contains(path)) {
+        if (event.getFormattedMessage().contains(path)
+            && correlationId.equals(
+                event.getMDCPropertyMap().get(CorrelationContext.CONTEXT_KEY))) {
           return event;
         }
       }
       Thread.sleep(25);
     }
     throw new AssertionError("No access log line found for " + path);
+  }
+
+  private String correlationId(ExchangeResult result) {
+    String correlationId = result.getResponseHeaders().getFirst(CorrelationContext.HEADER_NAME);
+    assertThat(correlationId).as("correlation id de la respuesta").isNotNull();
+    return correlationId;
   }
 }
