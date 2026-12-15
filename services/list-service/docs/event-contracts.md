@@ -1,7 +1,8 @@
 # Contrato de eventos de `list-service`
 
 > Contrato de **productor**: el schema exacto de los eventos de dominio que
-> publica `list-service`. La convención de nombrado, los campos obligatorios
+> emite `list-service` (al puerto de publicación, con el adapter provisional de
+> logging). La convención de nombrado, los campos obligatorios
 > de todo evento y la vista de relaciones productor-consumidor viven en
 > [`../../../docs/events/event-architecture.md`](../../../docs/events/event-architecture.md);
 > los endpoints que disparan cada evento, en [`./api-contract.yaml`](./api-contract.yaml).
@@ -38,10 +39,15 @@ Ejemplo de mensaje completo:
 > en formato UUID ([ADR-016](../../../docs/adr/ADR-016-estrategia-de-identificadores-publicos.md)).
 > El id interno de base de datos nunca cruza este contrato.
 
-## Eventos publicados
+## Eventos emitidos
 
 Los ejemplos de cada evento muestran el objeto `payload`; el envelope que lo
 transporta es siempre el descrito arriba.
+
+Cuando un evento incluye `displayName`, es el snapshot monolingüe del ítem: el
+locale con el que se resolvió el nombre no se persiste ni forma parte del
+payload, así que el idioma original no puede reconstruirse
+([ADR-LS-001](./adr/ADR-LS-001-snapshot-display-name-list-item.md)).
 
 ### `list.created`
 

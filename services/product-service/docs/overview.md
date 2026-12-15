@@ -16,25 +16,34 @@ database-per-service ([ADR-002](../../../docs/adr/ADR-002-database-per-service-p
 ## Endpoints implementados
 
 - `GET /categories` — lista el catálogo de categorías, paginado y traducido según `Accept-Language`.
-- `POST /categories` — crea una categoría con sus traducciones.
+- `POST /categories` — crea una categoría con sus traducciones (requiere rol `ADMIN`).
 - `GET /categories/{id}` — obtiene una categoría por id.
 - `GET /base-products` — lista el catálogo de productos base, paginado, con nombre y descripción localizados (es/en/eu), búsqueda textual y filtro por categoría.
-- `POST /base-products` — crea un producto base (operación administrativa).
+- `POST /base-products` — crea un producto base (requiere rol `ADMIN`).
 - `GET /base-products/{id}` — obtiene un producto base por id.
-- `PATCH /base-products/{id}` — edita un producto base (operación administrativa).
-- `DELETE /base-products/{id}` — elimina un producto base (operación administrativa).
-- `GET /user-products` — lista los productos de un propietario, paginado por `ownerId`.
-- `POST /user-products` — crea un producto de usuario; con `basedOnBaseId` copia los valores del producto base (snapshot copy-on-create en el locale de la petición) y lo conserva como trazabilidad inmutable.
-- `GET /user-products/{id}` — obtiene un producto de usuario por id.
+- `PATCH /base-products/{id}` — edita un producto base (requiere rol `ADMIN`).
+- `DELETE /base-products/{id}` — elimina un producto base (requiere rol `ADMIN`).
+- `GET /user-products` — lista los productos del usuario autenticado, paginado.
+- `POST /user-products` — crea un producto del usuario autenticado; con `basedOnBaseId` copia los valores del producto base (snapshot copy-on-create en el locale de la petición) y lo conserva como trazabilidad inmutable.
+- `GET /user-products/{id}` — obtiene un producto de usuario por id; verifica la propiedad frente al JWT.
 - `PATCH /user-products/{id}` — edita un producto de usuario (solo su propietario).
 - `DELETE /user-products/{id}` — elimina un producto de usuario (solo su propietario).
 - `POST /user-products/{id}/favorite` — toggle de favorito: marca o desmarca el producto del propietario.
-- `GET /user-products/favorites` — lista los favoritos de un propietario, paginado, con el nombre resuelto según el tipo de producto.
-- `GET /user-products/recents` — top 10 de productos recientes por `last_used_at`.
+- `GET /user-products/favorites` — lista los favoritos del usuario autenticado, paginado, con el nombre resuelto según el tipo de producto.
+- `GET /user-products/recents` — top 10 de productos recientes del usuario autenticado por `last_used_at`.
 
 > El detalle del contrato (parámetros, respuestas, errores) vive en
 > [`api-contract.yaml`](./api-contract.yaml); aquí solo se lista qué hay
 > implementado.
+
+El contrato documenta la autenticación `Bearer` del canal de cliente API, tal
+como declaran sus `securitySchemes`; la sesión OAuth2 del navegador es una
+capacidad del `api-gateway` y queda fuera del contrato OpenAPI de dominio.
+
+La identidad se valida como OAuth2 Resource Server *stateless*: el propietario
+se deriva del sujeto del JWT y las operaciones sobre productos de usuario
+comprueban la propiedad frente al token
+([ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
 
 Los errores siguen un contrato único: RFC 9457 `ProblemDetail`
 (`application/problem+json`) con extensión `code` y un catálogo estable de
@@ -79,9 +88,6 @@ direccionable mantiene su `id` interno (BIGINT, PK) y un `public_id` UUID
 
 ## Fuera de alcance
 
-- Autenticación real: `ownerId`/`user_id` es un placeholder validado solo en
-  formato, sin tabla de usuarios ni enforcement de identidad
-  ([ADR-006](../../../docs/adr/ADR-006-identificacion-propietario-sin-autenticacion.md)).
 - i18n de UI: la localización de mensajes de la interfaz es responsabilidad
   del frontend, no del backend.
 - Mensajes de error localizados en el backend (ver ADR-014).

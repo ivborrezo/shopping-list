@@ -12,8 +12,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import dev.ivborrezo.shoppinglist.gateway.logging.AccessLogWebFilter;
 import dev.ivborrezo.shoppinglist.gateway.support.GatewayTestDestinations;
+import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
+import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestConstructor;
@@ -42,6 +46,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @TestConstructor(autowireMode = AutowireMode.ALL)
 class CorrelationIdIntegrationIT {
 
+  private static final String BEARER_TOKEN =
+      TestJwtFactory.token().subject(TestUsers.ADMIN).roles("ADMIN").build();
+
   private static final String HEADER = "X-Correlation-Id";
 
   private static final String DESTINATION_ECHO = "11111111-1111-4111-8111-111111111111";
@@ -57,7 +64,11 @@ class CorrelationIdIntegrationIT {
    */
   @Autowired
   CorrelationIdIntegrationIT(WebTestClient webTestClient) {
-    this.webTestClient = webTestClient;
+    this.webTestClient =
+        webTestClient
+            .mutate()
+            .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + BEARER_TOKEN)
+            .build();
   }
 
   @DynamicPropertySource
@@ -139,13 +150,15 @@ class CorrelationIdIntegrationIT {
   void requestLog_containsCorrelationIdInMdc() throws InterruptedException {
     Logger accessLogger = (Logger) LoggerFactory.getLogger(AccessLogWebFilter.class);
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    // Los eventos llegan desde los hilos del servidor mientras la aserción recorre la lista.
+    appender.list = new CopyOnWriteArrayList<>();
     appender.start();
     accessLogger.addAppender(appender);
 
     try {
       ExchangeResult result = getLists();
       String correlationId = singleCorrelationId(result);
-      awaitAccessLog(appender);
+      awaitAccessLog(appender, correlationId);
 
       assertThat(appender.list)
           .anySatisfy(
@@ -191,10 +204,20 @@ class CorrelationIdIntegrationIT {
             getRequestedFor(urlPathEqualTo("/lists")).withHeader(HEADER, equalTo(correlationId)));
   }
 
-  private void awaitAccessLog(ListAppender<ILoggingEvent> appender) throws InterruptedException {
+  private void awaitAccessLog(ListAppender<ILoggingEvent> appender, String correlationId)
+      throws InterruptedException {
     long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-    while (appender.list.isEmpty() && System.nanoTime() < deadlineNanos) {
+    while (!containsCorrelationId(appender.list, correlationId)
+        && System.nanoTime() < deadlineNanos) {
       Thread.sleep(25);
     }
+  }
+
+  private boolean containsCorrelationId(List<ILoggingEvent> events, String correlationId) {
+    return events.stream()
+        .anyMatch(
+            event ->
+                correlationId.equals(
+                    event.getMDCPropertyMap().get(CorrelationContext.CONTEXT_KEY)));
   }
 }

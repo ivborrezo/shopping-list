@@ -8,27 +8,43 @@
 
 API Gateway de ShoppingList: punto único de entrada al sistema y responsable
 de las políticas transversales del borde. Enruta las peticiones hacia
-`product-service` y `list-service` y concentra la correlación, el contrato de
-error, CORS, el rate limiting, el tope de cuerpo y los timeouts, de modo que
-los servicios de dominio no tengan que resolverlos por su cuenta. No contiene
-lógica de negocio ni accede a datos: su estado propio se limita al contador
-efímero del rate limiting. La decisión está registrada en
-[ADR-017](../../../docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md).
+`product-service` y `list-service`, autentica a los clientes con un modelo
+dual —sesión OAuth2 para navegador y `Bearer` JWT para clientes API— y
+concentra la correlación, el contrato de error, CORS, el rate limiting, el
+tope de cuerpo y los timeouts, de modo que los servicios de dominio no
+tengan que resolverlos por su cuenta. Propaga el token de acceso con
+`TokenRelay` y publica el usuario autenticado en el MDC. No contiene lógica
+de negocio ni accede a datos: su estado propio se limita al almacén acotado
+de sesiones OAuth2 y a los contadores efímeros del rate limiting. Las
+decisiones están registradas en
+[ADR-017](../../../docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md)
+y [ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md).
 
 ## Superficie expuesta
 
-El borde no mantiene un contrato propio: la superficie pública es la unión de
-los contratos de los servicios de dominio, publicados bajo un único host y
-sin exponer la topología interna. Las rutas `/categories/**`,
+El borde no mantiene un contrato de dominio propio: la superficie de negocio
+es la unión de los contratos de los servicios de dominio, publicados bajo un
+único host y sin exponer la topología interna. Las rutas `/categories/**`,
 `/base-products/**` y `/user-products/**` se enrutan a `product-service`; las
 rutas `/lists/**`, a `list-service`.
 
 - Contrato de [`product-service`](../../product-service/docs/api-contract.yaml).
 - Contrato de [`list-service`](../../list-service/docs/api-contract.yaml).
 
+Sobre esa unión, el borde resuelve por sí mismo las rutas OAuth2 de
+autenticación:
+
+- `GET /oauth2/authorization/{registrationId}` — inicia el login OIDC con el
+  proveedor de identidad.
+- `GET /login/oauth2/code/{registrationId}` — callback del proveedor y alta
+  de la sesión.
+- `POST /logout` — cierra la sesión y responde `204 No Content`.
+
 Los contratos declaran el borde como servidor y describen las respuestas que
 el propio gateway puede generar, de forma que un cliente generado desde ellos
-entiende tanto un error de negocio como un rechazo del borde.
+entiende tanto un error de negocio como un rechazo del borde. Representan la
+seguridad `Bearer` del canal de cliente API; la sesión OAuth2 del navegador es
+propia del borde y no forma parte de los contratos.
 
 En el despliegue, la superficie de diagnóstico se reduce a
 `GET /actuator/health`, expuesto en todos los perfiles para el healthcheck de
@@ -41,28 +57,56 @@ durante el desarrollo.
 | Componente | Puerto interno | Publicación en el host |
 |---|---|---|
 | `api-gateway` | `8080` | `8080` |
+| `auth-service` | `8080` | `127.0.0.1:8083` |
 | `product-service` | `8081` | Ninguna; solo red interna |
 | `list-service` | `8082` | Ninguna; solo red interna |
+| `auth-db` | `5432` | `127.0.0.1:5436` |
 | `product-db` | `5432` | `127.0.0.1:5434` |
 | `list-db` | `5432` | `127.0.0.1:5435` |
 
-El gateway es el único contenedor que publica un puerto HTTP. Los servicios de
-dominio se resuelven por su nombre DNS dentro de la red de Compose
-(`product-service:8081` y `list-service:8082`) y no son alcanzables desde el
-host. Las bases de datos se enlazan explícitamente a loopback para depuración
-local.
+El gateway es el único punto de entrada de la API de negocio. `auth-service`
+publica su puerto HTTP en loopback (`127.0.0.1:8083`) para que el navegador
+complete las redirecciones OIDC contra `localhost`, y las bases de datos
+—incluida `auth-db` en `5436`— se enlazan explícitamente a loopback para
+depuración local. Los servicios de dominio se resuelven por su nombre DNS
+dentro de la red de Compose (`product-service:8081` y `list-service:8082`) y
+no son alcanzables desde el host.
 
-El arranque del sistema está ordenado por salud: primero las bases de datos,
-después los servicios y por último el gateway. Un servicio caído al arrancar
-impide que el gateway levante, de modo que un fallo de dependencia se ve en el
-primer intento y no se enmascara con reinicios.
+El arranque del sistema está ordenado por salud: primero las bases de datos
+—incluida `auth-db`—, después `auth-service`, a continuación los servicios de
+dominio y por último el gateway. Un servicio caído al arrancar impide que el
+gateway levante, de modo que un fallo de dependencia se ve en el primer
+intento y no se enmascara con reinicios.
 
 En el modo "servicios a mano" los servicios se arrancan en el host en `8081` y
-`8082`, y el gateway con el perfil `local` apunta a `localhost`. Es un entorno
-de desarrollo: en el sistema desplegado con Compose esos puertos no se
-publican.
+`8082`, `auth-service` (y su base de datos) en `127.0.0.1:8083`, y el gateway
+con el perfil `local` apunta a `localhost` para enrutar y validar los tokens.
+Es un entorno de desarrollo: en el sistema desplegado con Compose esos
+puertos no se publican, salvo el loopback de `auth-service`.
 
 ## Políticas de borde
+
+### Autenticación y sesión OIDC
+
+El borde autentica en dos canales con requisitos incompatibles
+([ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)):
+
+- **Sesión para navegador (BFF de seguridad).** Tras el login OIDC, el
+  gateway conserva la sesión en un almacén en memoria acotado por tiempo de
+  inactividad y por número máximo de sesiones concurrentes; el identificador
+  viaja en una cookie `SESSION` `HttpOnly` y `SameSite=Lax`. La cota se
+  configura en el fichero de configuración del borde y no se duplica aquí.
+  Cuando el almacén está lleno, la petición responde `503 SERVICE_UNAVAILABLE`.
+  Las mutaciones autenticadas por sesión exigen el token CSRF (cookie
+  `XSRF-TOKEN` y cabecera `X-XSRF-TOKEN`), y el filtro `TokenRelay` propaga el
+  token de acceso a los servicios de dominio.
+- **`Bearer` JWT para clientes API.** Una cadena separada y *stateless* valida
+  firma, expiración, emisor y que el sujeto sea un `UUID`, sin sesión ni CSRF.
+
+En ambos canales el usuario autenticado se publica como `userId` en el MDC y
+en el registro de acceso, y el rate limiting se resuelve por identidad. Los
+rechazos de credenciales o permisos usan el contrato de error del borde con
+`401 UNAUTHENTICATED` o `403 ACCESS_DENIED`.
 
 ### Correlación
 
@@ -77,32 +121,40 @@ del ciclo de vida vive en [`docs/logging.md`](../../../docs/logging.md).
 
 Los fallos propios del borde se responden con RFC 9457 `ProblemDetail`
 (`application/problem+json`), la extensión `code` y un título estable en
-inglés: ruta no encontrada, servicio no disponible, límite de tasa excedido y
-error interno. Las respuestas de los servicios de dominio se reenvían sin
-reescribir: el borde solo traduce lo que nace en él. Un rechazo por límite de
-tasa incluye `Retry-After` con la espera hasta el siguiente token. El
-vocabulario sigue el contrato de errores del sistema
+inglés: ruta no encontrada, credenciales ausentes o inválidas
+(`401 UNAUTHENTICATED`), permisos insuficientes o CSRF inválido
+(`403 ACCESS_DENIED`), servicio no disponible, saturación del almacén de
+sesiones (`503 SERVICE_UNAVAILABLE`), límite de tasa excedido y error interno.
+Las respuestas de los servicios de dominio se reenvían sin reescribir: el
+borde solo traduce lo que nace en él. Un rechazo por límite de tasa incluye
+`Retry-After` con la espera hasta el siguiente token. El vocabulario sigue el
+contrato de errores del sistema
 ([ADR-014](../../../docs/adr/ADR-014-estrategia-de-manejo-de-errores.md)).
 
 ### CORS
 
 La política CORS se declara una vez en el borde y cubre todas las rutas: una
 whitelist exacta de orígenes de desarrollo del frontend, los métodos de la
-API, las cabeceras `Content-Type`, `Accept-Language` y `X-Correlation-Id`, y
-la exposición de `X-Correlation-Id` al navegador. No se permiten credenciales.
-La misma política se aplica a los errores del borde que se serializan con el
-contrato de error; los rechazos de la capa HTTP que quedan fuera de ese
-contrato, como el `413` por tamaño, no incluyen cabeceras CORS. Los patrones
-de origen no cuentan como orígenes permitidos: la comparación es exacta.
+API, las cabeceras `Authorization`, `Content-Type`, `Accept-Language`,
+`X-Correlation-Id` y `X-XSRF-TOKEN`, y la exposición de `X-Correlation-Id` al
+navegador. Se permiten credenciales (`allow-credentials: true`), necesarias
+para la cookie de sesión, exclusivamente para esos orígenes. La misma política
+se aplica a los errores del borde que se serializan con el contrato de error;
+los rechazos de la capa HTTP que quedan fuera de ese contrato, como el `413`
+por tamaño, no incluyen cabeceras CORS. Los patrones de origen no cuentan como
+orígenes permitidos: la comparación es exacta.
 
 ### Rate limiting
 
-El límite se aplica por IP de socket, con un token bucket en memoria por
-proceso y por cliente. Cada petición de API consume un token; el preflight
-CORS y la superficie de actuator no consumen cupo. Cuando el cubo se agota, la
-respuesta es un `429` con `RATE_LIMIT_EXCEEDED` y `Retry-After`. El borde no
-interpreta `X-Forwarded-For`: sin una política de confianza, esa cabecera
-haría el límite evitable. La capacidad y la ventana se configuran por perfil.
+El límite se agrupa por usuario autenticado (`user:<uuid>`) y recurre a la IP
+del socket (`ip:<addr>`) en el tráfico no autenticado, incluidas las rutas
+OAuth2 y las peticiones que se rechazan con `401`. Se aplica con un token
+bucket en memoria por proceso y por cliente. Cada petición de API consume un
+token; el preflight CORS y la superficie de actuator no consumen cupo. Cuando
+el cubo se agota, la respuesta es un `429` con `RATE_LIMIT_EXCEEDED` y
+`Retry-After`. El borde no interpreta `X-Forwarded-For`: sin una política de
+confianza, esa cabecera haría el límite evitable. La capacidad y la ventana se
+configuran por perfil.
 
 El estado en memoria no se comparte entre instancias: el cupo efectivo se
 multiplica con las réplicas y se pierde al reiniciar. La limitación y su
@@ -124,6 +176,7 @@ un fallo de conexión o un timeout se traducen a `503 SERVICE_UNAVAILABLE`.
 |---|---|---|
 | Destino de `product-service` | `http://localhost:8081` | `http://product-service:8081` |
 | Destino de `list-service` | `http://localhost:8082` | `http://list-service:8082` |
+| Proveedor OIDC | `issuer-uri` y `authorization-uri` en `http://localhost:8083/realms/shopping-list`; *backchannel* también en `localhost:8083` | `issuer-uri` y `authorization-uri` en `http://localhost:8083/realms/shopping-list`; *backchannel* en `http://auth-service:8080/realms/shopping-list` |
 | Superficie de actuator | `health` y `gateway` (lectura) | `health` |
 | Rate limiting | Capacidad de desarrollo | Capacidad del despliegue local |
 
@@ -139,7 +192,9 @@ configuración del borde y sus overrides por perfil; no se duplican aquí.
 La guía operativa, con escenarios de arranque, verificación y resolución de
 problemas, vive en [`local-setup.md`](./local-setup.md). Para levantar el
 sistema completo basta con Docker Compose; para desarrollar el borde de forma
-aislada se arranca con el wrapper Maven y el perfil `local`.
+aislada se arranca con el wrapper Maven y el perfil `local`, que valida los
+tokens contra `auth-service` en `127.0.0.1:8083` y, por tanto, requiere
+`auth-db` y `auth-service` levantados junto a los servicios de dominio.
 
 ## Deudas abiertas
 
@@ -151,6 +206,10 @@ aislada se arranca con el wrapper Maven y el perfil `local`.
   réplicas y se pierde al reiniciar; la resolución pasa por un store
   compartido y una resolución de IP de confianza cuando el despliegue lo
   requiera.
+- **Almacén de sesiones OAuth2 en memoria por instancia.** Las sesiones de
+  navegador viven en el proceso del gateway: no se comparten entre réplicas y
+  se pierden al reiniciar. Su reevaluación va ligada a la del rate limiting
+  cuando exista más de una réplica.
 - **Ventana residual en la purga de cubos.** Una petición concurrente puede
   refrescar un cubo justo después de la revalidación de la purga; la siguiente
   petición lo recrea con la capacidad completa. El impacto está acotado y la
@@ -158,10 +217,6 @@ aislada se arranca con el wrapper Maven y el perfil `local`.
 
 ## Fuera de alcance
 
-- **Autenticación y autorización.** El borde no valida tokens ni impone
-  identidad: es el punto donde se integrará la validación cuando exista el
-  modelo de seguridad. Hoy el propietario sigue siendo el placeholder de los
-  servicios.
 - **Lógica de dominio y agregación de respuestas.** El gateway no conoce el
   modelo de negocio ni compone respuestas de varios servicios; si la agregación
   llegara a justificarse, su lugar sería un BFF.

@@ -124,7 +124,7 @@ negocio?**
 
 | Tipo de dato | Mecanismo | Ejemplos |
 |---|---|---|
-| Contexto ambiental de toda la petición | **MDC** | `correlationId`, `userId` (con autenticación real), `locale` |
+| Contexto ambiental de toda la petición | **MDC** | `correlationId`, `userId`, `locale` |
 | Contenido puntual de un evento de negocio | **KV (structured arguments)** | `listId`, `productId` |
 
 - **MDC** se establece una vez (típicamente en un filtro HTTP) y
@@ -150,9 +150,15 @@ log.atInfo()
 
 MDC es thread-local, así que su propagación depende del modelo de
 ejecución. En los servicios servlet la petición se procesa en un único
-hilo de entrada a salida: el filtro establece el `correlationId` al
-entrar y limpia el mapa en `finally`, y todas las líneas de esa petición
-lo heredan.
+hilo de entrada a salida: el filtro de correlación establece el
+`correlationId` al entrar y limpia el mapa en `finally`, y todas las
+líneas de esa petición lo heredan. El `userId` lo publica un filtro
+propio situado dentro de la cadena de seguridad, después de validar el
+token: solo se añade cuando la petición está autenticada y el claim del
+sujeto es un UUID, y las líneas posteriores lo heredan igual. Ese filtro
+no retira la clave; el barrido completo del mapa lo hace el
+`MDC.clear()` del filtro de correlación, que es el más externo (ver más
+abajo).
 
 En el API Gateway, que es reactivo (WebFlux), la petición atraviesa
 operadores y puede cambiar de hilo. El `correlationId` vive en el
@@ -204,11 +210,12 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         } finally {
             // MDC.clear() en vez de MDC.remove("correlationId"): borra TODO
             // el mapa del hilo, no solo esta clave. Necesario porque Tomcat
-            // reutiliza hilos del pool entre peticiones (Thread Pooling); si
-            // en el futuro se añaden más claves al MDC (userId, locale...) y
-            // algún punto del código no las limpia explícitamente, un
-            // remove() parcial dejaría datos "fantasma" de una petición
-            // filtrándose a la siguiente que caiga en ese mismo hilo.
+            // reutiliza hilos del pool entre peticiones (Thread Pooling); con
+            // más claves en el MDC (userId ya se publica y pueden sumarse
+            // otras como locale) y algún punto del código que no las limpie
+            // explícitamente, un remove() parcial dejaría datos "fantasma" de
+            // una petición filtrándose a la siguiente que caiga en ese mismo
+            // hilo.
             MDC.clear();
         }
     }

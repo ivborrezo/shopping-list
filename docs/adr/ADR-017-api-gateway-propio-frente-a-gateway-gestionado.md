@@ -100,6 +100,13 @@ La decisión no atribuye al borde la autenticación ni la autorización:
 fija dónde se integrarán cuando la fase de seguridad defina el modelo de
 identidad.
 
+> **Nota:** el modelo de identidad quedó definido e implementado en
+> [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md):
+> una sesión OAuth2/OIDC de seguridad para el navegador y un canal
+> `Bearer` JWT para clientes API, ambos resueltos en el borde. La
+> autorización de negocio —roles y propiedad de los recursos— se decide en
+> los servicios de dominio, que validan el token por su cuenta.
+
 ### Decisión 3 — El límite de tasa es responsabilidad del borde
 
 El borde aplica el límite de tasa como política transversal, no cada
@@ -115,6 +122,13 @@ parte de esta decisión. El criterio para reevaluarla es doble: que haya un
 proxy delante del borde —lo que cambia cuál es la IP de origen— o que el
 despliegue tenga más de una réplica. El detalle mecanístico del límite
 vive en su implementación, no en este documento.
+
+> **Nota:** con [ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)
+> la clave del limitador evolucionó de la IP del socket a `user:<uuid>`
+> para el tráfico autenticado, con `ip:<addr>` como clave de respaldo
+> cuando no hay identidad válida en la petición. El contador sigue en
+> memoria y por instancia, así que la limitación por réplicas y el criterio
+> de reevaluación de esta decisión no cambian.
 
 ### Decisión 4 — El borde normaliza el identificador de correlación
 
@@ -180,6 +194,14 @@ riesgo de punto único: el borde puede crecer en instancias sin
 coordinación entre ellas, al precio del cupo efectivo multiplicado que
 declara la Decisión 3.
 
+> **Nota:** con la autenticación en el borde
+> ([ADR-019](ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)),
+> el estado efímero en memoria por instancia incluye también el almacén
+> acotado de sesiones OAuth2/OIDC del canal BFF de seguridad, sujeto a un
+> TTL de inactividad y a un límite máximo de sesiones. No introduce estado
+> de negocio ni agregación de respuestas: la regla de alcance de esta
+> sección se mantiene intacta.
+
 ### Criterio de reevaluación
 
 La decisión entre borde propio y gateway gestionado se reevalúa en la
@@ -238,10 +260,10 @@ situación que este ADR evita.
   el `ownerId` como placeholder de propiedad en ausencia de identidad
   real; el borde queda preparado para incorporar la identidad cuando se
   defina.
-- **`ADR-XXF3` — Keycloak como Identity Provider** — la decisión de
-  identidad de la fase de seguridad, que superará el placeholder de
-  ADR-006; en el borde se integrarán la sesión del navegador y el token
-  del cliente móvil.
+- **`ADR-019` — OAuth2/OIDC y Keycloak como proveedor de identidad** — la
+  decisión de identidad que supera el placeholder de ADR-006; el borde
+  integra la sesión del navegador y el token del cliente API como dos
+  canales de seguridad separados.
 - **[`docs/logging.md`](../logging.md)** — la convención de
   `correlationId` y su propagación por cabecera; el borde es el punto
   donde la petición nace y donde se valida o genera el identificador.

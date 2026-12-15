@@ -42,10 +42,14 @@ colaborativa. El sistema está diseñado siguiendo principios
 independiente con su propia base de datos, y toda la infraestructura
 local está definida como código mediante Docker Compose.
 
-> **Estado actual:** la plataforma incorpora el borde y la configuración
-> externalizada nativa por entorno. `api-gateway` es el punto único de
-> entrada y aplica correlación, contrato de error, CORS y rate limiting;
-> `product-service` y `list-service` operan detrás, en la red interna —
+> **Estado actual:** la plataforma incorpora el borde, la configuración
+> externalizada nativa por entorno y la identidad OAuth2/OIDC
+> ([ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)).
+> `api-gateway` es el punto único de entrada y aplica correlación, contrato
+> de error, CORS, rate limiting y autenticación dual —sesión para navegador
+> y `Bearer` JWT para clientes API—; `auth-service` (Keycloak) emite la
+> identidad en local, y `product-service` y `list-service` operan detrás, en
+> la red interna, validando el token como OAuth2 Resource Server —
 > [overview de `api-gateway`](./services/api-gateway/docs/overview.md),
 > [overview de `product-service`](./services/product-service/docs/overview.md),
 > [overview de `list-service`](./services/list-service/docs/overview.md).
@@ -66,9 +70,11 @@ documentadas en
 
 | Servicio | Contenedor | Puerto local |
 |---|---|---|
-| `api-gateway` | `shopping-list-api-gateway` | `8080` (único publicado) |
+| `api-gateway` | `shopping-list-api-gateway` | `8080` (punto único de entrada de la API) |
+| `auth-service` | `shopping-list-auth-service` (Keycloak) | `127.0.0.1:8083` |
 | `product-service` | `shopping-list-product-service` | `8081` (solo interno) |
 | `list-service` | `shopping-list-list-service` | `8082` (solo interno) |
+| `auth-db` | `shopping-list-auth-db` (PostgreSQL) | `127.0.0.1:5436` |
 | `product-db` | `shopping-list-product-db` (PostgreSQL) | `127.0.0.1:5434` |
 | `list-db` | `shopping-list-list-db` (PostgreSQL) | `127.0.0.1:5435` |
 
@@ -98,6 +104,9 @@ shopping-list/
 │   │   └── docs/
 │   │       ├── local-setup.md
 │   │       └── overview.md
+│   ├── auth-service/          # Keycloak (Identity Provider)
+│   │   └── realm/
+│   │       └── shopping-list-realm.json
 │   ├── product-service/       # Spring Boot + PostgreSQL
 │   │   ├── Dockerfile (multi-stage)
 │   │   ├── src/
@@ -151,6 +160,45 @@ docker compose up -d
 Para el proceso completo (activación de hooks, verificación, setup por
 servicio), consulta el [Setup completo](./docs/contributing/setup.md).
 
+### Autenticación en local
+
+`auth-service` (Keycloak) se levanta con el resto del sistema e importa el
+realm `shopping-list` desde
+[`shopping-list-realm.json`](./services/auth-service/realm/shopping-list-realm.json).
+Las variables del proveedor y las del borde vienen en `.env.example`
+(`AUTH_DB_*`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`,
+`AUTH_SERVICE_PORT_OUT`, `OIDC_ISSUER_URI`, `OIDC_CLIENT_ID` y
+`OIDC_CLIENT_SECRET`).
+
+El realm precarga tres usuarios de desarrollo:
+
+| Usuario | Contraseña | Roles |
+|---|---|---|
+| `user@shopping-list.local` | `user123` | `USER` |
+| `user2@shopping-list.local` | `user123` | `USER` |
+| `admin@shopping-list.local` | `admin123` | `USER`, `ADMIN` |
+
+Para una sesión de navegador, el login se inicia en
+`http://localhost:8080/oauth2/authorization/keycloak`. Para clientes API y
+pruebas manuales, solicita un token `Bearer` con el cliente público
+`e2e-client`:
+
+```bash
+TOKEN=$(curl -s -X POST \
+  http://127.0.0.1:8083/realms/shopping-list/protocol/openid-connect/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d 'grant_type=password' \
+  -d 'client_id=e2e-client' \
+  -d 'username=user@shopping-list.local' \
+  -d 'password=user123' | jq -r .access_token)
+
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/lists
+```
+
+`jq` extrae el token de la respuesta; sin él, copia a mano el valor de
+`access_token`. El propietario de los recursos se deriva siempre del token
+verificado y no se envía en la petición.
+
 ---
 
 ## Documentación
@@ -167,7 +215,7 @@ servicio), consulta el [Setup completo](./docs/contributing/setup.md).
 
 | Documento | Descripción |
 |---|---|
-| [Arquitectura de eventos](./docs/events/event-architecture.md) | Qué eventos existen, quién los publica y quién los consumirá, y por qué. Documento provisional, pendiente de la elección de message broker |
+| [Arquitectura de eventos](./docs/events/event-architecture.md) | Qué eventos existen, cómo los emite el dominio, quién los consumirá y por qué. El dominio emite al puerto de publicación y el adapter vigente lo registra en logging; el transporte por broker queda pendiente de `ADR-XXF6`. Documento provisional |
 | [Convenciones de logging](./docs/logging.md) | Detalle completo de logging: criterio MDC vs. structured key-value, formato de salida por perfil y ciclo de vida del `correlationId`. Documento provisional hasta la fase de observabilidad |
 
 ### Contratos de API (diseño, Design-First)
@@ -219,7 +267,7 @@ Architecture Decision Records (ADR) en [`docs/adr/`](./docs/adr/).
 | [ADR-003 — Service Discovery nativo y descarte de Eureka](./docs/adr/ADR-003-service-discovery-nativo-y-descarte-de-eureka.md) | DNS interno (Docker Compose / AWS Cloud Map) en lugar de un Service Registry como Netflix Eureka | ✅ Aceptado |
 | [ADR-004 — Estándares de Desarrollo y Gobernanza](./docs/adr/ADR-004-estandares-de-desarrollo-y-gobernanza.md) | Documentación de arquitectura (Markdown; Mermaid no se usa por el momento), Conventional Commits y Checkstyle (Google Java Style) | ✅ Aceptado |
 | [ADR-005 — Convención de nombrado de eventos](./docs/adr/ADR-005-convencion-nombrado-eventos.md) | `<aggregate>.<past_tense_action>` en snake_case, agnóstica al lenguaje (proyecto políglota) | ✅ Aceptado |
-| [ADR-006 — Identificación de propietario sin autenticación](./docs/adr/ADR-006-identificacion-propietario-sin-autenticacion.md) | `ownerId` como placeholder mientras no existe autenticación real: en el body en las escrituras del recurso y por query en los borrados y mutaciones de ítems, validado solo en formato, sin registro compartido entre servicios ni plan de migración al modelo real de identidad | ✅ Aceptado |
+| [ADR-006 — Identificación de propietario sin autenticación](./docs/adr/ADR-006-identificacion-propietario-sin-autenticacion.md) | `ownerId` como placeholder mientras no existe autenticación real: en el body en las escrituras del recurso y por query en los borrados y mutaciones de ítems, validado solo en formato, sin registro compartido entre servicios ni plan de migración al modelo real de identidad | Superseded by [ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md) |
 | [ADR-007 — Flyway como herramienta de migraciones](./docs/adr/ADR-007-flyway-como-herramienta-de-migraciones.md) | Flyway (edición Community) como gestor único del esquema de cada base de datos por servicio; `ddl-auto: none`, migraciones versionadas en SQL | ✅ Aceptado |
 | [ADR-008 — Testcontainers para testing de integración](./docs/adr/ADR-008-testcontainers-para-testing-de-integracion.md) | Tests de integración contra PostgreSQL real vía contenedores efímeros; descarte de H2 por discrepancias de comportamiento | ✅ Aceptado |
 | [ADR-009 — Estrategia de CI y Git Hooks](./docs/adr/ADR-009-estrategia-de-ci-y-git-hooks.md) | Estrategia de CI (sin CD) en dos capas (pre-commit local + GitHub Actions remoto) para el monorepo políglota: hook nativo vía `core.hooksPath` con tres capas y dispatch por servicio, gate híbrido advisory→hard, Testcontainers en `ubuntu-latest` hosted con paridad local↔CI, caching Maven + BuildKit `type=gha`. Cierra delegaciones pendientes de ADR-004 y ADR-008 | ✅ Aceptado |
@@ -232,6 +280,7 @@ Architecture Decision Records (ADR) en [`docs/adr/`](./docs/adr/).
 | [ADR-016 — Estrategia de identificadores públicos](./docs/adr/ADR-016-estrategia-de-identificadores-publicos.md) | Dual-key: `id` interno + `public_id` UUID único/inmutable expuesto como `id` en HTTP; generación v7 en aplicación (`uuid-creator`); referencias cross-service por `(productType, publicId)`; FKs internas siguen en Long | ✅ Aceptado |
 | [ADR-017 — API Gateway propio frente a gateway gestionado](./docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md) | API Gateway como componente propio del sistema, con punto único de entrada y ocultación de topología, correlación, CORS y contrato de error en el borde; implementado con Spring Cloud Gateway autoalojado en lugar de un gateway gestionado del proveedor cloud | ✅ Aceptado |
 | [ADR-018 — Configuración externalizada nativa y descarte de Config Server](./docs/adr/ADR-018-configuracion-externalizada-nativa-y-descarte-de-config-server.md) | Configuración por entorno mediante perfiles de Spring (`local`, `docker`) y variables de entorno nativas (Docker Compose / AWS ECS) en lugar de Spring Cloud Config Server; detalle de inyección en ECS diferido a la fase de despliegue | ✅ Aceptado |
+| [ADR-019 — OAuth2/OIDC y Keycloak como proveedor de identidad](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md) | Identidad verificada con OAuth2/OIDC: Keycloak autoalojado en local portable a un IdP gestionado en cloud, borde con canal de sesión (BFF de seguridad) y canal `Bearer` *stateless*, Resource Server en los servicios de dominio, roles `USER`/`ADMIN` en claim plano y retirada del placeholder `ownerId` de ADR-006 | ✅ Aceptado |
 
 Los ADRs se redactan a medida que se toman decisiones de arquitectura
 en cada fase; la tabla refleja el estado actual de las mismas.
