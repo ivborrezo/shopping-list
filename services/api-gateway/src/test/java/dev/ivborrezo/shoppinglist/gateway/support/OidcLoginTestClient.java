@@ -65,8 +65,23 @@ public final class OidcLoginTestClient {
    * @return sesión autenticada con su cookie y su token CSRF
    */
   public LoginSession login(UUID userId) {
+    return login(userId, TestOidcProvider.USER_NAME, TestOidcProvider.USER_EMAIL);
+  }
+
+  /**
+   * Ejecuta el login del usuario indicado con el nombre y el correo dados.
+   *
+   * <p>Los valores nulos o en blanco se omiten del userinfo del proveedor para reproducir
+   * identidades sin esos datos.
+   *
+   * @param userId identificador del usuario autenticado
+   * @param name nombre del usuario o {@code null} para omitirlo
+   * @param email correo del usuario o {@code null} para omitirlo
+   * @return sesión autenticada con su cookie y su token CSRF
+   */
+  public LoginSession login(UUID userId, String name, String email) {
     AuthorizationRequest authorization = beginLogin();
-    provider.stubTokenExchange(authorization.nonce(), userId);
+    provider.stubTokenExchange(authorization.nonce(), userId, name, email);
     ExchangeResult callback = completeLogin(authorization);
     assertThat(callback.getStatus().value()).as("redirección tras el callback").isEqualTo(302);
     return sessionOf(callback, authorization);
