@@ -11,7 +11,6 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     env: {
       VITE_API_BASE_URL: 'http://localhost:8080',
-      VITE_OIDC_BASE_URL: 'http://localhost:8083',
       VITE_OIDC_CLIENT_ID: 'gateway-client',
       VITE_OIDC_REGISTRATION_URL:
         'http://localhost:8083/realms/shopping-list/protocol/openid-connect/registrations',

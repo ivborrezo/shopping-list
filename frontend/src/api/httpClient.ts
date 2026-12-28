@@ -137,7 +137,7 @@ export class HttpClient {
       }
     }
 
-    return this.send<T>(path, method, headers, options, correlationId);
+    return this.send<T>(path, method, headers, options);
   }
 
   private async send<T>(
@@ -145,7 +145,6 @@ export class HttpClient {
     method: HttpMethod,
     headers: Headers,
     options: InternalRequestOptions,
-    correlationId: string,
   ): Promise<T> {
     const init: RequestInit = {
       method,
@@ -185,7 +184,7 @@ export class HttpClient {
         kind: 'http',
         status: response.status,
         code: null,
-        correlationId: readCorrelationId(response) ?? correlationId,
+        correlationId: readCorrelationId(response),
       });
     }
   }

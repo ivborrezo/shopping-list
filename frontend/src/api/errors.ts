@@ -65,7 +65,7 @@ export function errorMessageKey(error: ApiError): string {
   if (error.kind === 'network') {
     return NETWORK_ERROR_KEY;
   }
-  if (error.code !== null && error.code in ERROR_MESSAGE_KEYS) {
+  if (error.code !== null && Object.hasOwn(ERROR_MESSAGE_KEYS, error.code)) {
     return ERROR_MESSAGE_KEYS[error.code as keyof typeof ERROR_MESSAGE_KEYS];
   }
   return GENERIC_ERROR_KEY;

@@ -48,12 +48,3 @@ export interface CreateListRequest {
 export interface UpdateListRequest {
   name?: string | null;
 }
-
-export interface AddListItemRequest {
-  productId: string;
-  productType: ProductType;
-}
-
-export interface UpdateListItemPurchasedRequest {
-  purchased: boolean;
-}

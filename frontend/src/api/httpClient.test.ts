@@ -222,6 +222,40 @@ describe('HttpClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('no confunde propiedades heredadas de Object con códigos conocidos', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(
+      problem({ status: 500, code: 'toString', correlationId: 'correlacion-heredada' }),
+    );
+    const client = createHttpClient({ baseUrl: BASE_URL, fetchFn: fetchMock });
+
+    const error = await captureError(client.get('/recurso'));
+
+    expect(error.code).toBe('toString');
+    expect(errorMessageKey(error)).toBe('error.generic');
+    expect(showsCorrelationId(error)).toBe(true);
+  });
+
+  it('no reutiliza la correlación generada por el cliente si una respuesta 2xx no trae JSON válido', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(new Response('sin json', { status: 200 }));
+    fetchMock.mockResolvedValueOnce(
+      new Response('sin json', {
+        status: 200,
+        headers: { [CORRELATION_ID_HEADER]: 'correlacion-respuesta' },
+      }),
+    );
+    const client = createHttpClient({ baseUrl: BASE_URL, fetchFn: fetchMock });
+
+    const withoutHeader = await captureError(client.get('/recurso'));
+    expect(withoutHeader.status).toBe(200);
+    expect(withoutHeader.code).toBeNull();
+    expect(withoutHeader.correlationId).toBeNull();
+
+    const withHeader = await captureError(client.get('/recurso'));
+    expect(withHeader.correlationId).toBe('correlacion-respuesta');
+  });
+
   it('no reintenta una escritura que falla', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockResolvedValue(
