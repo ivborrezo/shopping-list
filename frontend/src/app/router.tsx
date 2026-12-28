@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useNavigate, type RouteObject } from 'react-router';
 import { WelcomeScreen } from '../features/session/WelcomeScreen';
 import { SessionGuard } from '../features/session/SessionGuard';
 import { RouteNotFound } from '../features/session/RouteNotFound';
 import { consumeReturnTo } from '../features/session/returnTo';
+import { ListsPage } from '../features/lists/ListsPage';
 import { useSession } from './session/useSession';
 import { AppShell } from './AppShell';
 
@@ -25,11 +25,6 @@ function HomeRoute() {
   return <WelcomeScreen />;
 }
 
-function ListsPlaceholder() {
-  const { t } = useTranslation();
-  return <h1 className="text-2xl font-semibold text-slate-900">{t('lists.title')}</h1>;
-}
-
 export const routes: RouteObject[] = [
   {
     element: <AppShell />,
@@ -39,7 +34,7 @@ export const routes: RouteObject[] = [
         path: '/listas',
         element: (
           <SessionGuard>
-            <ListsPlaceholder />
+            <ListsPage />
           </SessionGuard>
         ),
       },
