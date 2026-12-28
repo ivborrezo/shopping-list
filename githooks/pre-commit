@@ -21,6 +21,10 @@ set -euo pipefail
 # para no intentar leer lo que ya no existe en el working tree).
 mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACM)
 
+# Dispatch frontend: cualquier fichero staged bajo frontend/, incluidos
+# borrados y renombrados.
+mapfile -t frontend_staged < <(git diff --cached --name-only -- frontend/)
+
 # ─── Capa 1 — Sanity bash ───────────────────────────────────────
 echo "[sanity] inspeccionando staged files..."
 
@@ -167,7 +171,7 @@ done
 
 # ─── Capa 4 — Dispatch frontend ────────────────────────────────
 has_frontend=0
-for f in "${staged[@]+"${staged[@]}"}"; do
+for f in "${frontend_staged[@]+"${frontend_staged[@]}"}"; do
   [[ -z "$f" ]] && continue
   case "$f" in
     frontend/*)
