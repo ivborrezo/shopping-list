@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { readStoredItem, writeStoredItem } from '../storage';
 import en from './locales/en.json';
 import es from './locales/es.json';
 import eu from './locales/eu.json';
@@ -31,7 +32,7 @@ export function detectInitialLanguage(
 }
 
 export function resolveInitialLanguage(): SupportedLanguage {
-  return detectInitialLanguage(localStorage.getItem(LANGUAGE_STORAGE_KEY), navigator.language);
+  return detectInitialLanguage(readStoredItem('local', LANGUAGE_STORAGE_KEY), navigator.language);
 }
 
 export function getCurrentLanguage(): SupportedLanguage {
@@ -64,7 +65,7 @@ export async function initI18n(
 }
 
 export async function changeLanguage(language: SupportedLanguage): Promise<void> {
-  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  writeStoredItem('local', LANGUAGE_STORAGE_KEY, language);
   applyDocumentLanguage(language);
   await i18n.changeLanguage(language);
 }

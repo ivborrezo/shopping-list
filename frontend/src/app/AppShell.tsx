@@ -10,7 +10,7 @@ import { useSwipeGesture } from './layout/useSwipeGesture';
 
 function SidebarContent() {
   const { t } = useTranslation();
-  const { status, user, logoutError, logout } = useSession();
+  const { status, user, logoutError, logoutPending, logout } = useSession();
   const identity = user?.name?.trim() || user?.email?.trim() || t('shell.identity.fallback');
 
   return (
@@ -20,7 +20,12 @@ function SidebarContent() {
           <p className="font-medium text-slate-900">{identity}</p>
           <button
             type="button"
-            onClick={() => void logout()}
+            aria-disabled={logoutPending || undefined}
+            onClick={() => {
+              if (!logoutPending) {
+                void logout();
+              }
+            }}
             className="rounded border border-slate-300 px-3 py-1 text-left text-sm text-slate-900"
           >
             {t('shell.identity.logout')}
@@ -172,7 +177,9 @@ export function AppShell() {
     ? desktopMenuCollapsed
       ? t('shell.menu.open')
       : t('shell.menu.close')
-    : t('shell.menu.open');
+    : mobileMenuOpen
+      ? t('shell.menu.close')
+      : t('shell.menu.open');
 
   const handleMenuButton = () => {
     if (isDesktop) {

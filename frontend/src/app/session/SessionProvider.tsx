@@ -1,4 +1,12 @@
-import { createContext, useCallback, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { getSession, isUnauthenticated, logout, resolveGatewayUrl } from '../../api/session';
 import type { SessionUser } from '../../api/types';
 import {
@@ -13,6 +21,7 @@ export interface SessionContextValue {
   status: SessionStatus;
   user: SessionUser | null;
   logoutError: boolean;
+  logoutPending: boolean;
   allowReturnTo: boolean;
   retrySessionCheck: () => void;
   logout: () => Promise<void>;
@@ -23,6 +32,7 @@ interface SessionState {
   status: SessionStatus;
   user: SessionUser | null;
   logoutError: boolean;
+  logoutPending: boolean;
   allowReturnTo: boolean;
 }
 
@@ -40,32 +50,64 @@ const INITIAL_STATE: SessionState = {
   status: 'loading',
   user: null,
   logoutError: false,
+  logoutPending: false,
   allowReturnTo: true,
 };
 
 function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'checkStarted':
-      return { status: 'loading', user: null, logoutError: false, allowReturnTo: true };
+      return {
+        status: 'loading',
+        user: null,
+        logoutError: false,
+        logoutPending: false,
+        allowReturnTo: true,
+      };
     case 'authenticated':
       return {
         status: 'authenticated',
         user: action.user,
         logoutError: false,
+        logoutPending: false,
         allowReturnTo: true,
       };
     case 'guest':
-      return { status: 'guest', user: null, logoutError: false, allowReturnTo: true };
+      return {
+        status: 'guest',
+        user: null,
+        logoutError: false,
+        logoutPending: false,
+        allowReturnTo: true,
+      };
     case 'checkFailed':
-      return { status: 'unchecked', user: null, logoutError: false, allowReturnTo: true };
+      return {
+        status: 'unchecked',
+        user: null,
+        logoutError: false,
+        logoutPending: false,
+        allowReturnTo: true,
+      };
     case 'logoutStarted':
-      return { ...state, logoutError: false };
+      return { ...state, logoutError: false, logoutPending: true };
     case 'logoutFailed':
-      return { ...state, logoutError: true };
+      return { ...state, logoutError: true, logoutPending: false };
     case 'loggedOut':
-      return { status: 'guest', user: null, logoutError: false, allowReturnTo: false };
+      return {
+        status: 'guest',
+        user: null,
+        logoutError: false,
+        logoutPending: false,
+        allowReturnTo: false,
+      };
     case 'expired':
-      return { status: 'expired', user: null, logoutError: false, allowReturnTo: false };
+      return {
+        status: 'expired',
+        user: null,
+        logoutError: false,
+        logoutPending: false,
+        allowReturnTo: false,
+      };
   }
 }
 
@@ -90,6 +132,7 @@ function rememberCurrentLocation(): void {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(sessionReducer, INITIAL_STATE);
   const [checkAttempt, dispatchCheckAttempt] = useReducer((attempt: number) => attempt + 1, 0);
+  const logoutInFlightRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,6 +170,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logoutSession = useCallback(async () => {
+    if (logoutInFlightRef.current) {
+      return;
+    }
+    logoutInFlightRef.current = true;
     dispatch({ type: 'logoutStarted' });
     try {
       const response = await logout();
@@ -140,6 +187,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } else {
         dispatch({ type: 'logoutFailed' });
       }
+    } finally {
+      logoutInFlightRef.current = false;
     }
   }, []);
 
@@ -148,6 +197,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status: state.status,
       user: state.user,
       logoutError: state.logoutError,
+      logoutPending: state.logoutPending,
       allowReturnTo: state.allowReturnTo,
       retrySessionCheck,
       logout: logoutSession,

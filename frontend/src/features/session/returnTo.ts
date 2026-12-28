@@ -1,3 +1,5 @@
+import { readStoredItem, removeStoredItem, writeStoredItem } from '../../storage';
+
 export const RETURN_TO_STORAGE_KEY = 'shoppinglist.returnTo';
 
 export function isInternalPath(value: string | null | undefined): value is string {
@@ -6,18 +8,18 @@ export function isInternalPath(value: string | null | undefined): value is strin
 
 export function rememberReturnTo(path: string): void {
   if (isInternalPath(path)) {
-    sessionStorage.setItem(RETURN_TO_STORAGE_KEY, path);
+    writeStoredItem('session', RETURN_TO_STORAGE_KEY, path);
   }
 }
 
 export function consumeReturnTo(): string | null {
-  const value = sessionStorage.getItem(RETURN_TO_STORAGE_KEY);
-  sessionStorage.removeItem(RETURN_TO_STORAGE_KEY);
+  const value = readStoredItem('session', RETURN_TO_STORAGE_KEY);
+  removeStoredItem('session', RETURN_TO_STORAGE_KEY);
   return isInternalPath(value) ? value : null;
 }
 
 export function clearReturnTo(): void {
-  sessionStorage.removeItem(RETURN_TO_STORAGE_KEY);
+  removeStoredItem('session', RETURN_TO_STORAGE_KEY);
 }
 
 export function currentLocationPath(): string {

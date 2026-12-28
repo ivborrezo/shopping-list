@@ -45,8 +45,9 @@ export function recoveryUrl(): string {
 }
 
 export function resolveGatewayUrl(continueUrl: string): string {
-  const base = apiBaseUrl() || window.location.origin;
-  return new URL(continueUrl, `${base.replace(/\/$/, '')}/`).toString();
+  const base = `${(apiBaseUrl() || window.location.origin).replace(/\/$/, '')}/`;
+  const isInternalPath = continueUrl.startsWith('/') && !continueUrl.startsWith('//');
+  return new URL(isInternalPath ? continueUrl : '/', base).toString();
 }
 
 export async function getSession(signal?: AbortSignal): Promise<SessionUser> {

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { readStoredItem, writeStoredItem } from '../../storage';
 
 export const LAYOUT_STORAGE_KEY = 'shoppinglist.layout';
 
@@ -23,11 +24,7 @@ export interface LayoutContextValue extends LayoutState {
 }
 
 function readDesktopMenuCollapsed(): boolean {
-  try {
-    return localStorage.getItem(LAYOUT_STORAGE_KEY) === 'collapsed';
-  } catch {
-    return false;
-  }
+  return readStoredItem('local', LAYOUT_STORAGE_KEY) === 'collapsed';
 }
 
 function readIsDesktop(): boolean {
@@ -85,14 +82,11 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
     if (!state.isDesktop) {
       return;
     }
-    try {
-      localStorage.setItem(
-        LAYOUT_STORAGE_KEY,
-        state.desktopMenuCollapsed ? 'collapsed' : 'expanded',
-      );
-    } catch {
-      // Sin almacenamiento disponible se mantiene la disposición en memoria.
-    }
+    writeStoredItem(
+      'local',
+      LAYOUT_STORAGE_KEY,
+      state.desktopMenuCollapsed ? 'collapsed' : 'expanded',
+    );
   }, [state.isDesktop, state.desktopMenuCollapsed]);
 
   const value = useMemo<LayoutContextValue>(
