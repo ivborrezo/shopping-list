@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { useSession } from '../../app/session/useSession';
+import { SessionCheckError } from '../../components/SessionCheckError';
 import { rememberReturnTo } from './returnTo';
 
 export function SessionGuard({ children }: { children: ReactNode }) {
@@ -26,6 +27,14 @@ export function SessionGuard({ children }: { children: ReactNode }) {
       <p role="status" className="p-6 text-slate-700">
         {t('common.loading')}
       </p>
+    );
+  }
+
+  if (status === 'unchecked') {
+    return (
+      <div className="p-6">
+        <SessionCheckError />
+      </div>
     );
   }
 

@@ -9,6 +9,7 @@ import {
   sessionUnauthenticated,
   stubFetch,
 } from '../../test/fixtures/session';
+import { stubMatchMedia } from '../../test/matchMedia';
 import { RETURN_TO_STORAGE_KEY } from './returnTo';
 
 const originalLocation = window.location;
@@ -88,6 +89,48 @@ describe('SessionGuard', () => {
     expect(router.state.location.pathname).toBe('/listas');
     expect(sessionStorage.getItem(RETURN_TO_STORAGE_KEY)).toBeNull();
   });
+
+  it.each([
+    { matches: false, layout: 'móvil' },
+    { matches: true, layout: 'escritorio' },
+  ])(
+    'en $layout muestra la identidad no comprobada en la ruta protegida y permite reintentar',
+    async ({ matches }) => {
+      stubMatchMedia(matches);
+      const user = userEvent.setup();
+      let attempts = 0;
+      stubFetch((url, init) => {
+        if (url.endsWith('/session') && init?.method === 'GET') {
+          attempts += 1;
+          if (attempts === 1) {
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return sessionOk();
+        }
+        return new Response(null, { status: 404 });
+      });
+
+      const { router } = renderWithProviders({ initialEntries: ['/listas'] });
+
+      expect(
+        await screen.findByText('No se ha podido comprobar si hay una sesión abierta.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Volver a intentar' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'Mis listas', hidden: true }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Ana García')).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/listas');
+
+      await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+
+      expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+      expect(
+        screen.queryByText('No se ha podido comprobar si hay una sesión abierta.'),
+      ).not.toBeInTheDocument();
+      expect(attempts).toBe(2);
+    },
+  );
 
   it('un 401 en el arranque muestra la Bienvenida sin aviso de sesión caducada y guarda la pantalla pedida', async () => {
     stubFetch((url, init) => {

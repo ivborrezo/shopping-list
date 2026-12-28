@@ -10,12 +10,11 @@ import { useSwipeGesture } from './layout/useSwipeGesture';
 
 function SidebarContent() {
   const { t } = useTranslation();
-  const { status, user, logoutError, logout, retrySessionCheck } = useSession();
+  const { status, user, logoutError, logout } = useSession();
   const identity = user?.name?.trim() || user?.email?.trim() || t('shell.identity.fallback');
 
   return (
     <div className="flex flex-col gap-4">
-      <LanguageSelector />
       {status === 'authenticated' && (
         <div className="flex flex-col gap-2">
           <p className="font-medium text-slate-900">{identity}</p>
@@ -43,18 +42,7 @@ function SidebarContent() {
           </a>
         </div>
       )}
-      {status === 'unchecked' && (
-        <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-slate-700">{t('shell.sessionCheck.error')}</p>
-          <button
-            type="button"
-            onClick={retrySessionCheck}
-            className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-900"
-          >
-            {t('shell.sessionCheck.retry')}
-          </button>
-        </div>
-      )}
+      <LanguageSelector />
     </div>
   );
 }
@@ -236,7 +224,7 @@ export function AppShell() {
           ref={mainRef}
           tabIndex={-1}
           style={{ touchAction: 'pan-y' }}
-          className="flex-1 p-4 outline-none"
+          className="app-shell-main flex-1"
           {...swipeHandlers}
         >
           <Outlet />

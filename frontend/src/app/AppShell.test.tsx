@@ -11,23 +11,7 @@ import {
   stubFetch,
 } from '../test/fixtures/session';
 import { renderWithProviders } from '../test/renderWithProviders';
-
-function stubMatchMedia(matches: boolean): void {
-  const mediaQuery = {
-    matches,
-    media: '(min-width: 1024px)',
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    dispatchEvent: vi.fn(() => true),
-  };
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn(() => mediaQuery),
-  );
-}
+import { stubMatchMedia } from '../test/matchMedia';
 
 function sessionRoutes() {
   return (url: string, init?: RequestInit) => {
@@ -56,6 +40,18 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
     expect(screen.queryByText(SESSION_USER.id)).not.toBeInTheDocument();
     await expectNoAccessibilityViolations(container);
+  });
+
+  it('sitúa el bloque de identidad antes del selector de idioma en el menú', async () => {
+    stubFetch(sessionRoutes());
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    const identity = await screen.findByText(SESSION_USER.name);
+    const language = screen.getByLabelText('Idioma');
+    expect(
+      identity.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('muestra el correo si el proveedor no aporta nombre', async () => {
@@ -223,10 +219,8 @@ describe('AppShell', () => {
     expect(closeButton).toHaveFocus();
     await expectNoAccessibilityViolations(document.body);
 
-    const recoveryLink = within(dialog).getByRole('link', {
-      name: '¿Has olvidado tu contraseña?',
-    });
-    recoveryLink.focus();
+    const languageSelect = within(dialog).getByLabelText('Idioma');
+    languageSelect.focus();
     await user.tab();
     expect(closeButton).toHaveFocus();
 

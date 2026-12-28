@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { loginUrl } from '../../api/session';
 import { useSession } from '../../app/session/useSession';
+import { SessionCheckError } from '../../components/SessionCheckError';
 
 function goToLogin(): void {
   window.location.assign(loginUrl());
@@ -38,6 +39,7 @@ export function WelcomeScreen() {
 
   return (
     <section className="flex flex-col items-center gap-4 p-6 text-center">
+      {status === 'unchecked' && <SessionCheckError />}
       <h1 className="text-3xl font-semibold text-slate-900">ShoppingList</h1>
       <p className="max-w-md text-slate-700">{t('welcome.invitation')}</p>
       <button
