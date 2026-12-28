@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Hook pre-commit — ADR-009.
 #
-# Tres capas con dispatch por servicio:
+# Capas con dispatch por servicio y por componente:
 #   1. Sanity bash (sub-300ms): patrones mínimos que ni CI ni IDE cazan
 #      de forma fiable. Pure bash, sin invocar toolchains.
 #   2. Spotless :check sobre los servicios Java afectados.
