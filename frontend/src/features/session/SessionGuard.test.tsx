@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/renderWithProviders';
@@ -178,6 +178,53 @@ describe('SessionGuard', () => {
       await screen.findByText('Inicia sesión para ver tus listas y tus productos'),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('un doble clic en cerrar sesión envía una única petición y refleja el estado pendiente', async () => {
+    const assign = stubLocationAssign();
+    const user = userEvent.setup();
+    let logoutCalls = 0;
+    let resolveLogout: ((response: Response) => void) | undefined;
+    stubFetch((url, init) => {
+      if (url.endsWith('/session') && init?.method === 'GET') {
+        return sessionOk();
+      }
+      if (url.endsWith('/logout') && init?.method === 'POST') {
+        logoutCalls += 1;
+        return new Promise<Response>((resolve) => {
+          resolveLogout = resolve;
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    sessionStorage.setItem(RETURN_TO_STORAGE_KEY, '/listas?pendiente=1');
+    const logoutButton = screen.getByRole('button', { name: 'Cerrar sesión' });
+
+    await user.dblClick(logoutButton);
+
+    expect(logoutCalls).toBe(1);
+    expect(logoutButton).toHaveAttribute('aria-disabled', 'true');
+    expect(sessionStorage.getItem(RETURN_TO_STORAGE_KEY)).toBe('/listas?pendiente=1');
+    expect(
+      screen.queryByRole('heading', { name: 'Tu sesión ha caducado' }),
+    ).not.toBeInTheDocument();
+
+    resolveLogout?.(logoutOk('/logout/continue?ticket=opaque-ticket'));
+
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith(
+        'http://localhost:8080/logout/continue?ticket=opaque-ticket',
+      );
+    });
+    expect(logoutCalls).toBe(1);
+    expect(sessionStorage.getItem(RETURN_TO_STORAGE_KEY)).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: 'Tu sesión ha caducado' }),
+    ).not.toBeInTheDocument();
   });
 
   it('un 401 en una operación retira los datos del usuario y muestra el aviso de sesión caducada', async () => {

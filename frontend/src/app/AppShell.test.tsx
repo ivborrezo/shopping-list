@@ -23,6 +23,7 @@ function sessionRoutes() {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();
@@ -184,7 +185,9 @@ describe('AppShell', () => {
     expect(
       await screen.findByText('No se ha podido cerrar la sesión. Vuelve a intentarlo.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
     expect(screen.getByText(SESSION_USER.name)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
@@ -212,9 +215,12 @@ describe('AppShell', () => {
     expect(screen.queryByRole('complementary', { name: 'Menú' })).not.toBeInTheDocument();
 
     const openButton = screen.getByRole('button', { name: 'Abrir menú' });
+    expect(openButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(openButton);
 
     const dialog = await screen.findByRole('dialog', { name: 'Menú' });
+    expect(openButton).toHaveAccessibleName('Cerrar menú');
+    expect(openButton).toHaveAttribute('aria-expanded', 'true');
     const closeButton = within(dialog).getByRole('button', { name: 'Cerrar menú' });
     expect(closeButton).toHaveFocus();
     await expectNoAccessibilityViolations(document.body);
@@ -227,6 +233,8 @@ describe('AppShell', () => {
     await user.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
+    expect(openButton).toHaveAccessibleName('Abrir menú');
+    expect(openButton).toHaveAttribute('aria-expanded', 'false');
     expect(openButton).toHaveFocus();
   });
 
@@ -269,6 +277,99 @@ describe('AppShell', () => {
     expect(await screen.findByRole('dialog', { name: 'Menú' })).toBeInTheDocument();
   });
 
+  it('en móvil no abre el menú por debajo del umbral y reconoce el lápiz', async () => {
+    stubMatchMedia(false);
+    stubFetch((url, init) => {
+      if (url.endsWith('/session') && init?.method === 'GET') {
+        return sessionUnauthenticated();
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/'] });
+
+    await screen.findByText('Inicia sesión para ver tus listas y tus productos');
+    const main = screen.getByRole('main');
+
+    fireEvent.pointerDown(main, {
+      pointerType: 'touch',
+      pointerId: 3,
+      clientX: 40,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerMove(main, { pointerId: 3, clientX: 70, clientY: 82 });
+    fireEvent.pointerUp(main, { pointerId: 3, clientX: 70, clientY: 82 });
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(main, {
+      pointerType: 'pen',
+      pointerId: 4,
+      clientX: 40,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerMove(main, { pointerId: 4, clientX: 120, clientY: 85 });
+    fireEvent.pointerUp(main, { pointerId: 4, clientX: 120, clientY: 85 });
+
+    expect(await screen.findByRole('dialog', { name: 'Menú' })).toBeInTheDocument();
+  });
+
+  it('en móvil no abre el menú con predominio vertical', async () => {
+    stubMatchMedia(false);
+    stubFetch((url, init) => {
+      if (url.endsWith('/session') && init?.method === 'GET') {
+        return sessionUnauthenticated();
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/'] });
+
+    await screen.findByText('Inicia sesión para ver tus listas y tus productos');
+    const main = screen.getByRole('main');
+
+    fireEvent.pointerDown(main, {
+      pointerType: 'touch',
+      pointerId: 5,
+      clientX: 40,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerMove(main, { pointerId: 5, clientX: 160, clientY: 320 });
+    fireEvent.pointerUp(main, { pointerId: 5, clientX: 160, clientY: 320 });
+
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
+  });
+
+  it('en móvil cancela el gesto con pointercancel', async () => {
+    stubMatchMedia(false);
+    stubFetch((url, init) => {
+      if (url.endsWith('/session') && init?.method === 'GET') {
+        return sessionUnauthenticated();
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/'] });
+
+    await screen.findByText('Inicia sesión para ver tus listas y tus productos');
+    const main = screen.getByRole('main');
+
+    fireEvent.pointerDown(main, {
+      pointerType: 'touch',
+      pointerId: 6,
+      clientX: 40,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerCancel(main, { pointerId: 6 });
+    fireEvent.pointerMove(main, { pointerId: 6, clientX: 180, clientY: 85 });
+    fireEvent.pointerUp(main, { pointerId: 6, clientX: 180, clientY: 85 });
+
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
+  });
+
   it('en escritorio recuerda el menú plegado y aplica el estado por defecto ante un valor no reconocido', async () => {
     stubMatchMedia(true);
     localStorage.setItem('shoppinglist.layout', 'collapsed');
@@ -301,6 +402,27 @@ describe('AppShell', () => {
 
     expect(await screen.findByRole('complementary', { name: 'Menú' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toBeInTheDocument();
+  });
+
+  it('en escritorio mantiene la disposición en memoria si el almacenamiento lanza', async () => {
+    stubMatchMedia(true);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denegado', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denegado', 'SecurityError');
+    });
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('complementary', { name: 'Menú' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cerrar menú' }));
+    expect(screen.queryByRole('complementary', { name: 'Menú' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }));
+    expect(await screen.findByRole('complementary', { name: 'Menú' })).toBeInTheDocument();
   });
 
   it('en móvil el menú parte siempre oculto aunque haya una disposición guardada', async () => {

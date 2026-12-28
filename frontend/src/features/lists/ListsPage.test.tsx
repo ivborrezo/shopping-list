@@ -245,6 +245,104 @@ describe('ListsPage', () => {
     expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
   });
 
+  it('muestra el estado en curso de Cargar más resultados sin repetir la petición', async () => {
+    let resolvePage: ((response: Response) => void) | undefined;
+    let pageOneCalls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        const page = Number(url.searchParams.get('page'));
+        if (page === 0) {
+          return listPageResponse([LIST_1, LIST_2], {
+            page: 0,
+            size: 20,
+            totalElements: 21,
+          });
+        }
+        if (page === 1) {
+          pageOneCalls += 1;
+          return new Promise<Response>((resolve) => {
+            resolvePage = resolve;
+          });
+        }
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    const loadMore = screen.getByRole('button', { name: 'Cargar más resultados' });
+    await user.click(loadMore);
+
+    expect(loadMore).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
+    await user.click(loadMore);
+    expect(pageOneCalls).toBe(1);
+
+    resolvePage?.(listPageResponse([LIST_3], { page: 1, size: 20, totalElements: 21 }));
+
+    expect(await screen.findByText(LIST_3.name)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+  });
+
+  it('descarta la respuesta obsoleta de la página siguiente al recargar', async () => {
+    let resolveStalePage: ((response: Response) => void) | undefined;
+    let staleSignal: AbortSignal | undefined;
+    let pageZeroCalls = 0;
+    let currentName = LIST_1.name;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        const page = Number(url.searchParams.get('page'));
+        if (page === 0) {
+          pageZeroCalls += 1;
+          return listPageResponse([{ ...LIST_1, name: currentName }], {
+            page: 0,
+            size: 20,
+            totalElements: pageZeroCalls === 1 ? 21 : 1,
+          });
+        }
+        if (page === 1) {
+          staleSignal = init.signal ?? undefined;
+          return new Promise<Response>((resolve) => {
+            resolveStalePage = resolve;
+          });
+        }
+      }
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'PATCH') {
+        const body = requestBody(init) as { name: string };
+        currentName = body.name;
+        return json({ ...LIST_1, name: currentName, items: [] });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cargar más resultados' }));
+    expect(staleSignal?.aborted).toBe(false);
+
+    await user.click(
+      within(screen.getByRole('listitem')).getByRole('button', { name: 'Renombrar' }),
+    );
+    const input = screen.getByLabelText('Nombre de la lista');
+    await user.clear(input);
+    await user.type(input, 'Compra renombrada');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Compra renombrada')).toBeInTheDocument();
+    expect(staleSignal?.aborted).toBe(true);
+
+    resolveStalePage?.(listPageResponse([LIST_3], { page: 1, size: 20, totalElements: 21 }));
+    await waitFor(() => {
+      expect(screen.queryByText(LIST_3.name)).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Compra renombrada')).toBeInTheDocument();
+  });
+
   it('crea una lista con un nombre válido y recarga desde la primera página', async () => {
     let created = false;
     let postBody: unknown;
@@ -282,6 +380,35 @@ describe('ListsPage', () => {
     expect(requests).toHaveLength(2);
     expect(requests[1]?.searchParams.get('page')).toBe('0');
     expect(requests[1]?.searchParams.get('size')).toBe('20');
+  });
+
+  it('acepta un nombre de exactamente 128 caracteres al crear', async () => {
+    const longName = 'a'.repeat(128);
+    let postBody: unknown;
+    const createdList = { ...LIST_1, name: longName };
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse(postBody ? [createdList] : []);
+      }
+      if (url.pathname === '/lists' && init.method === 'POST') {
+        postBody = requestBody(init);
+        return json({ ...createdList, items: [] }, { status: 201 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText('Todavía no tienes listas');
+    await user.click(screen.getByRole('button', { name: 'Nueva lista' }));
+    await user.type(screen.getByLabelText('Nombre de la lista'), longName);
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText(longName)).toBeInTheDocument();
+    expect(postBody).toEqual({ name: longName });
+    expect(
+      screen.queryByText('El nombre de la lista no puede superar los 128 caracteres.'),
+    ).not.toBeInTheDocument();
   });
 
   it('valida en cliente el nombre al salir, al escribir y al guardar sin lanzar peticiones', async () => {
@@ -372,6 +499,41 @@ describe('ListsPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
     });
+  });
+
+  it('acepta un nombre de exactamente 128 caracteres al renombrar', async () => {
+    const longName = 'b'.repeat(128);
+    const patchBodies: unknown[] = [];
+    let current = LIST_1;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([current]);
+      }
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'PATCH') {
+        const body = requestBody(init) as { name: string };
+        patchBodies.push(body);
+        current = { ...current, name: body.name };
+        return json({ ...current, items: [] });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole('listitem')).getByRole('button', { name: 'Renombrar' }),
+    );
+    const input = screen.getByLabelText('Nombre de la lista');
+    await user.clear(input);
+    await user.type(input, longName);
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText(longName)).toBeInTheDocument();
+    expect(patchBodies).toEqual([{ name: longName }]);
+    expect(
+      screen.queryByText('El nombre de la lista no puede superar los 128 caracteres.'),
+    ).not.toBeInTheDocument();
   });
 
   it('al cancelar el renombrado devuelve el foco al botón que lo abrió', async () => {
@@ -570,6 +732,68 @@ describe('ListsPage', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'No borrar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('muestra el aviso de permiso al borrar con ACCESS_DENIED y conserva la lista', async () => {
+    let deleteCalls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'DELETE') {
+        deleteCalls += 1;
+        return problem({ status: 403, code: 'ACCESS_DENIED' });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText(LIST_1.name);
+    await user.click(screen.getByRole('button', { name: 'Borrar lista “Compra semanal”' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '¿Borrar “Compra semanal”?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar lista' }));
+
+    expect(
+      await within(dialog).findByText(
+        'No puedes realizar esta operación porque no tienes permiso.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(LIST_1.name)).toBeInTheDocument();
+    expect(deleteCalls).toBe(1);
+  });
+
+  it('muestra el aviso de error de red al borrar y conserva la lista', async () => {
+    let deleteCalls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'DELETE') {
+        deleteCalls += 1;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText(LIST_1.name);
+    await user.click(screen.getByRole('button', { name: 'Borrar lista “Compra semanal”' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '¿Borrar “Compra semanal”?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar lista' }));
+
+    expect(
+      await within(dialog).findByText(
+        'No se ha podido contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(LIST_1.name)).toBeInTheDocument();
+    expect(deleteCalls).toBe(1);
   });
 
   it('muestra LIST_NOT_FOUND al borrar, recarga las listas y mantiene el diálogo abierto', async () => {

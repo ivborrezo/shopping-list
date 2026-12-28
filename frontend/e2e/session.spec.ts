@@ -32,7 +32,7 @@ test.describe('Sesión', () => {
     await expect(page.locator('#username')).toBeVisible();
   });
 
-  test('inicio abandonado vuelve a la invitación', async ({ page }) => {
+  test('volver a la aplicación sin completar el inicio muestra la invitación', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Iniciar sesión' }).click();
     await expect(page).toHaveURL(/\/realms\/shopping-list\/protocol\/openid-connect\/auth/);

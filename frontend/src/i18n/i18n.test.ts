@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, {
   changeLanguage,
   detectInitialLanguage,
@@ -24,6 +24,10 @@ describe('i18n', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.lang = '';
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('resuelve el idioma guardado si es uno de los tres', () => {
@@ -82,5 +86,45 @@ describe('i18n', () => {
     i18n.addResource('en', 'translation', 'test.fallbackOnly', 'Fallback in English');
 
     expect(i18n.t('test.fallbackOnly')).toBe('Fallback in English');
+  });
+
+  it('mantiene los nombres de idioma como endónimos idénticos en los tres locales', () => {
+    // Los nombres de idioma se escriben en su propia lengua en todos los locales.
+    const expected = {
+      'language.es': 'Español',
+      'language.en': 'English',
+      'language.eu': 'Euskara',
+    };
+
+    for (const locale of [es, en, eu]) {
+      expect(locale['language.es']).toBe(expected['language.es']);
+      expect(locale['language.en']).toBe(expected['language.en']);
+      expect(locale['language.eu']).toBe(expected['language.eu']);
+    }
+  });
+
+  it('usa el idioma del navegador o el de reserva si leer el idioma guardado lanza', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denegado', 'SecurityError');
+    });
+
+    stubBrowserLanguage('eu-ES');
+    expect(resolveInitialLanguage()).toBe('eu');
+
+    stubBrowserLanguage('fr-FR');
+    expect(resolveInitialLanguage()).toBe(FALLBACK_LANGUAGE);
+  });
+
+  it('cambia el idioma aunque escribir el idioma guardado lance', async () => {
+    await initI18n('es');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denegado', 'SecurityError');
+    });
+
+    await expect(changeLanguage('eu')).resolves.toBeUndefined();
+
+    expect(document.documentElement.lang).toBe('eu');
+    expect(getCurrentLanguage()).toBe('eu');
+    expect(i18n.t('shell.section.lists')).toBe('Zerrendak');
   });
 });
