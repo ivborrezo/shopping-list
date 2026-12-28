@@ -1,5 +1,6 @@
 package dev.ivborrezo.shoppinglist.gateway.security;
 
+import dev.ivborrezo.shoppinglist.gateway.cors.BorderCorsSupport;
 import dev.ivborrezo.shoppinglist.gateway.error.ProblemDetailErrorWriter;
 import dev.ivborrezo.shoppinglist.gateway.ratelimit.RateLimitExceededException;
 import dev.ivborrezo.shoppinglist.gateway.ratelimit.RateLimitKeyResolver;
@@ -108,6 +109,8 @@ public class GatewaySecurityConfig {
 
   private final ProblemDetailErrorWriter errorWriter;
 
+  private final BorderCorsSupport corsSupport;
+
   private final TokenBucketRateLimiter rateLimiter;
 
   private final RemoteAddressKeyResolver ipKeyResolver;
@@ -130,6 +133,7 @@ public class GatewaySecurityConfig {
    * @param properties configuración de identidad y sesión
    * @param frontendProperties origen de la interfaz al que redirige el callback del login
    * @param errorWriter escritor único de los errores del borde
+   * @param corsSupport aplicación de la política CORS a las respuestas del borde
    * @param rateLimiter limitador compartido del borde
    * @param keyResolver resolución de la identidad de rate limiting
    * @param ipKeyResolver resolución de la clave de IP para los rechazos de autenticación
@@ -139,6 +143,7 @@ public class GatewaySecurityConfig {
       GatewaySecurityProperties properties,
       GatewayFrontendProperties frontendProperties,
       ProblemDetailErrorWriter errorWriter,
+      BorderCorsSupport corsSupport,
       TokenBucketRateLimiter rateLimiter,
       RateLimitKeyResolver keyResolver,
       RemoteAddressKeyResolver ipKeyResolver,
@@ -146,6 +151,7 @@ public class GatewaySecurityConfig {
           String configuredJwkSetUri) {
     this.properties = properties;
     this.errorWriter = errorWriter;
+    this.corsSupport = corsSupport;
     this.rateLimiter = rateLimiter;
     this.ipKeyResolver = ipKeyResolver;
     this.userIdMdcWebFilter = new UserIdMdcWebFilter(properties.principalClaim(), errorWriter);
@@ -368,6 +374,7 @@ public class GatewaySecurityConfig {
     response.setStatusCode(HttpStatus.OK);
     response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
     response.getHeaders().setContentLength(body.length);
+    corsSupport.apply(webFilterExchange.getExchange());
     return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
   }
 

@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
@@ -53,6 +54,8 @@ import tools.jackson.databind.json.JsonMapper;
 class LogoutContinuationIntegrationIT {
 
   private static final String FRONTEND_ORIGIN = "http://frontend.test";
+
+  private static final String ALLOWED_BROWSER_ORIGIN = "http://localhost:5173";
 
   private static final String SESSION_COOKIE = OidcLoginTestClient.SESSION_COOKIE;
 
@@ -144,6 +147,28 @@ class LogoutContinuationIntegrationIT {
         .doesNotContain(TestOidcProvider.ACCESS_TOKEN)
         .doesNotContain("http")
         .doesNotContain("/protocol/openid-connect/logout");
+  }
+
+  @Test
+  void postLogoutWithCsrf_addsCorsHeadersForAllowedOrigin() {
+    LoginSession session = loginClient.login();
+
+    ExchangeResult result =
+        webTestClient
+            .post()
+            .uri("/logout")
+            .header(HttpHeaders.ORIGIN, ALLOWED_BROWSER_ORIGIN)
+            .cookie(OidcLoginTestClient.SESSION_COOKIE, session.sessionCookie())
+            .cookie(OidcLoginTestClient.CSRF_COOKIE, session.csrfToken())
+            .header(OidcLoginTestClient.CSRF_HEADER, session.csrfToken())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
+
+    HttpHeaders headers = result.getResponseHeaders();
+    assertThat(headers.getAccessControlAllowOrigin()).isEqualTo(ALLOWED_BROWSER_ORIGIN);
+    assertThat(headers.getAccessControlAllowCredentials()).isTrue();
   }
 
   @Test
