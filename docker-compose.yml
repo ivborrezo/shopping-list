@@ -162,6 +162,23 @@ services:
     networks:
       - shopping-list-net
 
+  # ── mailpit ──────────────────────────────────────────────────────
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: shopping-list-mailpit
+    restart: unless-stopped
+    expose:
+      - "1025"
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - shopping-list-net
+
 networks:
   shopping-list-net:
     driver: bridge
