@@ -151,8 +151,11 @@ dirección de cierre del proveedor, que cierra su sesión y devuelve el
 navegador al origen de la interfaz; con un ticket inexistente, ya usado o
 caducado redirige igualmente al origen de la interfaz. El cierre en el
 proveedor se construye con las clases estándar OIDC de Spring Security, sin
-depender de `org.keycloak`, prefiriendo `client_id` y
-`post_logout_redirect_uri` sin `id_token_hint`.
+depender de `org.keycloak`: toma el `end_session_endpoint` de la metadata del
+cliente registrado si existe y, si no, lo compone a partir del emisor
+configurado con la ruta estándar `/protocol/openid-connect/logout`. La
+redirección lleva `client_id` y `post_logout_redirect_uri` sin
+`id_token_hint`.
 
 ### Correlación
 
