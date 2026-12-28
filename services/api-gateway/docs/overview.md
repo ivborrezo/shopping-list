@@ -15,7 +15,8 @@ tope de cuerpo y los timeouts, de modo que los servicios de dominio no
 tengan que resolverlos por su cuenta. Propaga el token de acceso con
 `TokenRelay` y publica el usuario autenticado en el MDC. No contiene lógica
 de negocio ni accede a datos: su estado propio se limita al almacén acotado
-de sesiones OAuth2 y a los contadores efímeros del rate limiting. Las
+de sesiones OAuth2, a los tickets efímeros del cierre de sesión y a los
+contadores efímeros del rate limiting. Las
 decisiones están registradas en
 [ADR-017](../../../docs/adr/ADR-017-api-gateway-propio-frente-a-gateway-gestionado.md)
 y [ADR-019](../../../docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md).
@@ -31,20 +32,34 @@ rutas `/lists/**`, a `list-service`.
 - Contrato de [`product-service`](../../product-service/docs/api-contract.yaml).
 - Contrato de [`list-service`](../../list-service/docs/api-contract.yaml).
 
-Sobre esa unión, el borde resuelve por sí mismo las rutas OAuth2 de
+Sobre esa unión, el borde resuelve por sí mismo las rutas de sesión y
 autenticación:
 
 - `GET /oauth2/authorization/{registrationId}` — inicia el login OIDC con el
   proveedor de identidad.
 - `GET /login/oauth2/code/{registrationId}` — callback del proveedor y alta
-  de la sesión.
-- `POST /logout` — cierra la sesión y responde `204 No Content`.
+  de la sesión. Redirige al origen configurado de la interfaz tanto si el
+  inicio se completa como si se abandona o falla en el proveedor; no acepta
+  direcciones de retorno del usuario.
+- `GET /session` — datos de identidad de la sesión en `200` con
+  `{ "user": { "id": "<uuid>", "name": "…", "email": "…" } }`; `name` y
+  `email` se omiten si el proveedor no los aporta, la respuesta lleva
+  `Cache-Control: no-store` y nunca incluye tokens. Sin sesión responde `401`
+  con `UNAUTHENTICATED` y las cabeceras CORS del origen permitido.
+- `POST /logout` — exige token anti-CSRF, cierra la sesión y responde `200`
+  con `{ "continueUrl": "/logout/continue?ticket=<opaque>" }`.
+- `GET /logout/continue?ticket=<opaque>` — no exige sesión; consume el ticket
+  de un solo uso y redirige a la dirección de cierre del proveedor o, si el
+  ticket no existe, ya se usó o ha caducado, al origen configurado de la
+  interfaz.
 
 Los contratos declaran el borde como servidor y describen las respuestas que
 el propio gateway puede generar, de forma que un cliente generado desde ellos
 entiende tanto un error de negocio como un rechazo del borde. Representan la
 seguridad `Bearer` del canal de cliente API; la sesión OAuth2 del navegador es
-propia del borde y no forma parte de los contratos.
+propia del borde y no forma parte de los contratos. La ruta `GET /session`
+tampoco se abre al tráfico anónimo: el `401` de una sesión ausente lo
+interpreta la interfaz como visitante cuando lo recibe al arrancar.
 
 En el despliegue, la superficie de diagnóstico se reduce a
 `GET /actuator/health`, expuesto en todos los perfiles para el healthcheck de
@@ -107,6 +122,37 @@ En ambos canales el usuario autenticado se publica como `userId` en el MDC y
 en el registro de acceso, y el rate limiting se resuelve por identidad. Los
 rechazos de credenciales o permisos usan el contrato de error del borde con
 `401 UNAUTHENTICATED` o `403 ACCESS_DENIED`.
+
+La ruta `GET /session` lee los datos de identidad de los atributos del
+principal OIDC que el borde ya guarda en la sesión y no consulta al proveedor
+de identidad. El envoltorio `user` deja sitio a metadatos futuros sin romper
+el contrato; `name` y `email` se omiten si el proveedor no los aporta y la
+respuesta incluye `Cache-Control: no-store` por contener datos personales.
+Sin sesión responde `401 UNAUTHENTICATED` con las cabeceras CORS del origen
+permitido.
+
+El callback del inicio de sesión redirige siempre al origen de la interfaz
+configurado para el entorno (`gateway.frontend.base-url`), tanto si la
+autenticación se completa como si se abandona o falla en el proveedor, y no
+acepta direcciones de retorno del usuario. La URI de redirección del inicio de
+sesión sigue siendo la del callback en el origen del API Gateway; la pantalla
+interna que se hubiera pedido la recuerda la interfaz en el almacenamiento de
+la pestaña.
+
+El cierre de sesión se hace en dos pasos. La interfaz llama a `POST /logout`
+con la cabecera `X-XSRF-TOKEN`; el borde, mientras la sesión sigue activa,
+calcula la dirección de cierre del proveedor, invalida su sesión y responde
+`200` con `continueUrl`, una ruta relativa al origen del API Gateway con un
+ticket opaco, aleatorio y de vida corta de unos segundos que no contiene
+tokens ni la dirección del proveedor. Los tickets se guardan en memoria por
+instancia y se consumen en el primer uso o se descartan al caducar. La ruta
+`GET /logout/continue` no exige sesión: con un ticket válido redirige a la
+dirección de cierre del proveedor, que cierra su sesión y devuelve el
+navegador al origen de la interfaz; con un ticket inexistente, ya usado o
+caducado redirige igualmente al origen de la interfaz. El cierre en el
+proveedor se construye con las clases estándar OIDC de Spring Security, sin
+depender de `org.keycloak`, prefiriendo `client_id` y
+`post_logout_redirect_uri` sin `id_token_hint`.
 
 ### Correlación
 
@@ -176,6 +222,7 @@ un fallo de conexión o un timeout se traducen a `503 SERVICE_UNAVAILABLE`.
 |---|---|---|
 | Destino de `product-service` | `http://localhost:8081` | `http://product-service:8081` |
 | Destino de `list-service` | `http://localhost:8082` | `http://list-service:8082` |
+| Origen de la interfaz (`gateway.frontend.base-url`) | `http://localhost:5173` | `http://localhost:5173` |
 | Proveedor OIDC | `issuer-uri` y `authorization-uri` en `http://localhost:8083/realms/shopping-list`; *backchannel* también en `localhost:8083` | `issuer-uri` y `authorization-uri` en `http://localhost:8083/realms/shopping-list`; *backchannel* en `http://auth-service:8080/realms/shopping-list` |
 | Superficie de actuator | `health` y `gateway` (lectura) | `health` |
 | Rate limiting | Capacidad de desarrollo | Capacidad del despliegue local |
@@ -184,6 +231,9 @@ El perfil `local` es el activo por defecto al arrancar con el wrapper; la
 imagen de contenedor fija el perfil `docker`. Ambos perfiles resuelven la
 configuración de forma nativa por entorno, sin un servidor de configuración
 centralizado ([ADR-018](../../../docs/adr/ADR-018-configuracion-externalizada-nativa-y-descarte-de-config-server.md)).
+El origen de la interfaz al que redirigen el callback del inicio de sesión y
+el cierre en el proveedor se fija con `gateway.frontend.base-url`, que se
+sobrescribe por entorno y apunta a `http://localhost:5173` en local.
 La capacidad y la ventana del rate limiting viven en el fichero de
 configuración del borde y sus overrides por perfil; no se duplican aquí.
 
