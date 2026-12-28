@@ -77,6 +77,42 @@ test.describe('Sesión', () => {
     await expect(page.getByRole('heading', { name: 'Mis listas' })).toBeVisible();
   });
 
+  test('crea, renombra y borra una lista con sesión válida antes de cerrar sesión', async ({
+    page,
+    context,
+  }) => {
+    const email = uniqueEmail('escritura');
+    await page.goto('/');
+    await registerAccountFromWelcome(page, {
+      email,
+      password: PASSWORD_VALUE,
+      firstName: 'Escritura',
+      lastName: 'E2E',
+    });
+    await loginWithCredentials(page, context, email, PASSWORD_VALUE);
+    await expect(page.getByText('Todavía no tienes listas')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Nueva lista' }).click();
+    await page.getByLabel('Nombre de la lista').fill('Compra E2E');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Compra E2E', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Renombrar' }).click();
+    await page.getByLabel('Nombre de la lista').fill('Compra E2E renombrada');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Compra E2E renombrada', { exact: true })).toBeVisible();
+    await expect(page.getByText('Compra E2E', { exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Borrar lista “Compra E2E renombrada”' }).click();
+    const dialog = page.getByRole('dialog', { name: '¿Borrar “Compra E2E renombrada”?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Borrar lista' }).click();
+    await expect(page.getByText('Todavía no tienes listas')).toBeVisible();
+    await expect(page.getByText('Compra E2E renombrada', { exact: true })).toHaveCount(0);
+
+    await logoutFromApp(page);
+  });
+
   test('cierre en dos pasos, siguiente inicio pide credenciales y reabrir mantiene la invitación', async ({
     page,
     context,
