@@ -72,6 +72,8 @@ yarn-error.log*
 # Pruebas y cobertura de código (Testing & Coverage)
 coverage/
 .nyc_output/
+playwright-report/
+test-results/
 
 ###-----------------------------------------------------------------------------
 ### 4. INFRAESTRUCTURA Y ORQUESTACIÓN (Docker, AWS, CI/CD)
