@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
@@ -36,6 +36,22 @@ export function ListsPage() {
   const deleteSucceededRef = useRef(false);
   const previousDeletingListRef = useRef<ShoppingListSummary | null>(null);
   const loadMoreIntentRef = useRef(false);
+  const listEndRef = useRef<HTMLLIElement>(null);
+
+  const focusTitle = useCallback(() => {
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const focusOrTitle = useCallback(
+    (target: HTMLElement | null) => {
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+      focusTitle();
+    },
+    [focusTitle],
+  );
 
   useEffect(() => {
     if (isUnauthenticated(error)) {
@@ -51,12 +67,12 @@ export function ListsPage() {
       const intent = formCloseIntentRef.current;
       formCloseIntentRef.current = null;
       if (intent === 'cancel') {
-        formOpenerRef.current?.focus({ preventScroll: true });
+        focusOrTitle(formOpenerRef.current);
       } else if (intent === 'success') {
-        titleRef.current?.focus({ preventScroll: true });
+        focusTitle();
       }
     }
-  }, [formState]);
+  }, [formState, focusOrTitle, focusTitle]);
 
   useEffect(() => {
     const wasOpen = previousDeletingListRef.current !== null;
@@ -64,9 +80,9 @@ export function ListsPage() {
     previousDeletingListRef.current = deletingList;
     if (wasOpen && !isOpen && deleteSucceededRef.current) {
       deleteSucceededRef.current = false;
-      titleRef.current?.focus({ preventScroll: true });
+      focusTitle();
     }
-  }, [deletingList]);
+  }, [deletingList, focusTitle]);
 
   useEffect(() => {
     if (!loadMoreIntentRef.current || loadingMore) {
@@ -74,7 +90,7 @@ export function ListsPage() {
     }
     loadMoreIntentRef.current = false;
     if (!hasMore) {
-      titleRef.current?.focus({ preventScroll: true });
+      listEndRef.current?.focus();
     }
   }, [loadingMore, hasMore]);
 
@@ -168,6 +184,11 @@ export function ListsPage() {
     loadNextPage();
   };
 
+  const handleRetryLoad = () => {
+    reload();
+    focusTitle();
+  };
+
   const initialLoading = loading && lists.length === 0;
   const pageError = error !== null && lists.length === 0 && !loading;
   const listError = error !== null ? describeListError(error, 'lists.loadError') : null;
@@ -219,7 +240,7 @@ export function ListsPage() {
           )}
           <button
             type="button"
-            onClick={reload}
+            onClick={handleRetryLoad}
             className="w-fit rounded border border-slate-300 px-3 py-1 text-sm text-slate-900"
           >
             {t('common.retry')}
@@ -233,9 +254,11 @@ export function ListsPage() {
       ) : (
         <>
           <ul className="flex flex-col gap-2">
-            {lists.map((list) => (
+            {lists.map((list, index) => (
               <li
                 key={list.id}
+                ref={index === lists.length - 1 ? listEndRef : undefined}
+                tabIndex={index === lists.length - 1 ? -1 : undefined}
                 className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white px-3 py-2"
               >
                 <span className="text-slate-900">{list.name}</span>
@@ -297,6 +320,7 @@ export function ListsPage() {
             ? t('error.correlationId', { id: deleteError.correlationId })
             : null
         }
+        fallbackFocusRef={titleRef}
         onConfirm={confirmDelete}
         onCancel={closeDeleteDialog}
       />

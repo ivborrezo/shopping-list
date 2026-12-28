@@ -110,9 +110,12 @@ describe('ListsPage', () => {
     expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
     expect(listCalls).toBe(1);
 
+    const heading = screen.getByRole('heading', { name: 'Mis listas' });
     await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+    expect(heading).toHaveFocus();
 
     expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    expect(heading).toHaveFocus();
     expect(listCalls).toBe(2);
     expect(listRequests(fetchMock)).toHaveLength(2);
   });
@@ -183,7 +186,7 @@ describe('ListsPage', () => {
     expect(allItems[2]).toHaveTextContent(LIST_3.name);
     expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
+      expect(screen.getAllByRole('listitem').at(-1)).toHaveFocus();
     });
     const requests = listRequests(fetchMock);
     expect(requests).toHaveLength(2);
@@ -461,6 +464,10 @@ describe('ListsPage', () => {
     await waitFor(() => {
       expect(screen.queryByText(LIST_1.name)).not.toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByLabelText('Nombre de la lista')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
   });
 
   it('abre el diálogo de borrado, atrapa el foco, cierra con Escape y solo borra al confirmar', async () => {
@@ -596,6 +603,10 @@ describe('ListsPage', () => {
     await waitFor(() => {
       expect(screen.queryByText(LIST_1.name)).not.toBeInTheDocument();
     });
+
+    await user.click(within(dialog).getByRole('button', { name: 'No borrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
   });
 
   it('asocia al campo los errores por campo de VALIDATION_FAILED sin mostrar texto del servidor', async () => {

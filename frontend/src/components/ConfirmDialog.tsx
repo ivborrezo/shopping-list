@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -10,6 +10,7 @@ export interface ConfirmDialogProps {
   pending?: boolean;
   errorMessage?: string | null;
   errorDetail?: string | null;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
@@ -30,6 +31,7 @@ function ConfirmDialogContent({
   pending = false,
   errorMessage,
   errorDetail,
+  fallbackFocusRef,
   onConfirm,
   onCancel,
 }: Omit<ConfirmDialogProps, 'open'>) {
@@ -43,6 +45,7 @@ function ConfirmDialogContent({
   useEffect(() => {
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const fallbackFocus = fallbackFocusRef?.current ?? null;
     const dialog = dialogRef.current;
     if (!dialog) {
       return;
@@ -63,9 +66,11 @@ function ConfirmDialogContent({
       const previous = previousFocusRef.current;
       if (previous?.isConnected) {
         previous.focus();
+        return;
       }
+      fallbackFocus?.focus();
     };
-  }, []);
+  }, [fallbackFocusRef]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === 'Escape') {
