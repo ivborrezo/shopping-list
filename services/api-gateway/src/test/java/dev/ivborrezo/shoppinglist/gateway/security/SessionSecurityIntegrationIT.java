@@ -44,8 +44,9 @@ import org.springframework.web.server.session.WebSessionManager;
  *
  * <p>Cubre el relay del token de acceso hacia el servicio de destino, la exigencia de CSRF en
  * mutaciones con sesión, la precedencia del {@code 401} sobre el {@code 403}, el cierre de sesión
- * con invalidación de la cookie, la expiración por inactividad y el rechazo de sesiones con sujeto
- * no UUID o con un {@code id_token} de emisor desconocido.
+ * con invalidación de la cookie, la expiración por inactividad y la vuelta al origen de la interfaz
+ * sin crear sesión cuando el callback falla por sujeto no UUID o {@code id_token} de emisor
+ * desconocido.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -57,6 +58,8 @@ class SessionSecurityIntegrationIT {
   private static final String CSRF_COOKIE = OidcLoginTestClient.CSRF_COOKIE;
 
   private static final String CSRF_HEADER = OidcLoginTestClient.CSRF_HEADER;
+
+  private static final String FRONTEND_ORIGIN = "http://localhost:5173";
 
   private static final GatewayTestDestinations DESTINATIONS = GatewayTestDestinations.start();
 
@@ -252,24 +255,24 @@ class SessionSecurityIntegrationIT {
   }
 
   @Test
-  void sessionWithNonUuidSubject_returns401() {
+  void sessionWithNonUuidSubject_redirectsToFrontendWithoutSession() {
     ExchangeResult callback =
         loginClient.loginExpectingRejection(
             TestUsers.USER_1, TestJwtFactory.token().subject("not-a-uuid"));
 
-    assertThat(callback.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    assertThat(new String(callback.getResponseBodyContent()))
-        .contains("\"code\":\"UNAUTHENTICATED\"");
+    assertThat(callback.getStatus()).isEqualTo(HttpStatus.FOUND);
+    assertThat(callback.getResponseHeaders().getLocation()).hasToString(FRONTEND_ORIGIN);
+    assertThat(callback.getResponseCookies().getFirst(SESSION_COOKIE)).isNull();
   }
 
   @Test
-  void idTokenWithUnknownIssuer_returns401() {
+  void idTokenWithUnknownIssuer_redirectsToFrontendWithoutSession() {
     ExchangeResult callback =
         loginClient.loginExpectingRejection(
             TestUsers.USER_1, TestJwtFactory.token().issuer("http://unknown-issuer.test"));
 
-    assertThat(callback.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    assertThat(new String(callback.getResponseBodyContent()))
-        .contains("\"code\":\"UNAUTHENTICATED\"");
+    assertThat(callback.getStatus()).isEqualTo(HttpStatus.FOUND);
+    assertThat(callback.getResponseHeaders().getLocation()).hasToString(FRONTEND_ORIGIN);
+    assertThat(callback.getResponseCookies().getFirst(SESSION_COOKIE)).isNull();
   }
 }

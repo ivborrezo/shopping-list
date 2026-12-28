@@ -39,6 +39,10 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoderFactory;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authentication.RedirectServerAuthenticationFailureHandler;
+import org.springframework.security.web.server.authentication.RedirectServerAuthenticationSuccessHandler;
+import org.springframework.security.web.server.authentication.ServerAuthenticationFailureHandler;
+import org.springframework.security.web.server.authentication.ServerAuthenticationSuccessHandler;
 import org.springframework.security.web.server.authentication.logout.HttpStatusReturningServerLogoutSuccessHandler;
 import org.springframework.security.web.server.authentication.logout.WebSessionServerLogoutHandler;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
@@ -47,6 +51,7 @@ import org.springframework.security.web.server.context.WebSessionServerSecurityC
 import org.springframework.security.web.server.csrf.CookieServerCsrfTokenRepository;
 import org.springframework.security.web.server.csrf.CsrfToken;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.server.ServerWebExchange;
@@ -69,7 +74,7 @@ import reactor.core.publisher.Mono;
  * por número de sesiones concurrentes.
  */
 @Configuration
-@EnableConfigurationProperties(GatewaySecurityProperties.class)
+@EnableConfigurationProperties({GatewaySecurityProperties.class, GatewayFrontendProperties.class})
 public class GatewaySecurityConfig {
 
   private static final String BEARER_PREFIX = "Bearer ";
@@ -97,12 +102,17 @@ public class GatewaySecurityConfig {
 
   private final RateLimitWebFilter rateLimitWebFilter;
 
+  private final ServerAuthenticationSuccessHandler loginSuccessHandler;
+
+  private final ServerAuthenticationFailureHandler loginFailureHandler;
+
   private final String jwkSetUri;
 
   /**
    * Inyecta las dependencias del borde y los metadatos OIDC del perfil.
    *
    * @param properties configuración de identidad y sesión
+   * @param frontendProperties origen de la interfaz al que redirige el callback del login
    * @param errorWriter escritor único de los errores del borde
    * @param rateLimiter limitador compartido del borde
    * @param keyResolver resolución de la identidad de rate limiting
@@ -111,6 +121,7 @@ public class GatewaySecurityConfig {
    */
   public GatewaySecurityConfig(
       GatewaySecurityProperties properties,
+      GatewayFrontendProperties frontendProperties,
       ProblemDetailErrorWriter errorWriter,
       TokenBucketRateLimiter rateLimiter,
       RateLimitKeyResolver keyResolver,
@@ -123,6 +134,12 @@ public class GatewaySecurityConfig {
     this.ipKeyResolver = ipKeyResolver;
     this.userIdMdcWebFilter = new UserIdMdcWebFilter(properties.principalClaim(), errorWriter);
     this.rateLimitWebFilter = new RateLimitWebFilter(rateLimiter, keyResolver);
+    RedirectServerAuthenticationSuccessHandler successHandler =
+        new RedirectServerAuthenticationSuccessHandler(frontendProperties.baseUrl());
+    successHandler.setRequestCache(NoOpServerRequestCache.getInstance());
+    this.loginSuccessHandler = successHandler;
+    this.loginFailureHandler =
+        new RedirectServerAuthenticationFailureHandler(frontendProperties.baseUrl());
     this.jwkSetUri = configuredJwkSetUri;
   }
 
@@ -242,9 +259,8 @@ public class GatewaySecurityConfig {
             login ->
                 login
                     .authenticationManager(oidcAuthenticationManager(idTokenDecoderFactory))
-                    .authenticationFailureHandler(
-                        (exchange, exception) ->
-                            writeAuthenticationFailure(exchange.getExchange(), exception)))
+                    .authenticationSuccessHandler(loginSuccessHandler)
+                    .authenticationFailureHandler(loginFailureHandler))
         .logout(
             logout ->
                 logout
