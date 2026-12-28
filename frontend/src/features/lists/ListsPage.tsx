@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
@@ -29,12 +29,54 @@ export function ListsPage() {
   const [deletingList, setDeletingList] = useState<ShoppingListSummary | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ListErrorPresentation | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const formOpenerRef = useRef<HTMLElement | null>(null);
+  const formCloseIntentRef = useRef<'cancel' | 'success' | null>(null);
+  const previousFormStateRef = useRef<FormState>(null);
+  const deleteSucceededRef = useRef(false);
+  const previousDeletingListRef = useRef<ShoppingListSummary | null>(null);
+  const loadMoreIntentRef = useRef(false);
 
   useEffect(() => {
     if (isUnauthenticated(error)) {
       expireSession();
     }
   }, [error, expireSession]);
+
+  useEffect(() => {
+    const wasOpen = previousFormStateRef.current !== null;
+    const isOpen = formState !== null;
+    previousFormStateRef.current = formState;
+    if (wasOpen && !isOpen) {
+      const intent = formCloseIntentRef.current;
+      formCloseIntentRef.current = null;
+      if (intent === 'cancel') {
+        formOpenerRef.current?.focus({ preventScroll: true });
+      } else if (intent === 'success') {
+        titleRef.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [formState]);
+
+  useEffect(() => {
+    const wasOpen = previousDeletingListRef.current !== null;
+    const isOpen = deletingList !== null;
+    previousDeletingListRef.current = deletingList;
+    if (wasOpen && !isOpen && deleteSucceededRef.current) {
+      deleteSucceededRef.current = false;
+      titleRef.current?.focus({ preventScroll: true });
+    }
+  }, [deletingList]);
+
+  useEffect(() => {
+    if (!loadMoreIntentRef.current || loadingMore) {
+      return;
+    }
+    loadMoreIntentRef.current = false;
+    if (!hasMore) {
+      titleRef.current?.focus({ preventScroll: true });
+    }
+  }, [loadingMore, hasMore]);
 
   if (isUnauthenticated(error)) {
     return null;
@@ -50,9 +92,20 @@ export function ListsPage() {
     }
   };
 
+  const openForm = (opener: HTMLElement, nextFormState: FormState) => {
+    formOpenerRef.current = opener;
+    setFormState(nextFormState);
+  };
+
+  const closeForm = () => {
+    formCloseIntentRef.current = 'cancel';
+    setFormState(null);
+  };
+
   const submitCreate = async (name: string) => {
     try {
       await createList(name);
+      formCloseIntentRef.current = 'success';
       setFormState(null);
     } catch (operationError) {
       handleOperationFailure(operationError);
@@ -63,6 +116,7 @@ export function ListsPage() {
   const submitRename = async (id: string, name: string) => {
     try {
       await renameList(id, name);
+      formCloseIntentRef.current = 'success';
       setFormState(null);
     } catch (operationError) {
       handleOperationFailure(operationError);
@@ -71,11 +125,13 @@ export function ListsPage() {
   };
 
   const openDeleteDialog = (list: ShoppingListSummary) => {
+    deleteSucceededRef.current = false;
     setDeleteError(null);
     setDeletingList(list);
   };
 
   const closeDeleteDialog = () => {
+    deleteSucceededRef.current = false;
     setDeletingList(null);
     setDeleteError(null);
   };
@@ -88,6 +144,7 @@ export function ListsPage() {
     setDeleteError(null);
     try {
       await deleteList(deletingList.id);
+      deleteSucceededRef.current = true;
       setDeletingList(null);
     } catch (operationError) {
       if (isUnauthenticated(operationError)) {
@@ -103,6 +160,14 @@ export function ListsPage() {
     }
   };
 
+  const handleLoadMore = () => {
+    if (loadingMore) {
+      return;
+    }
+    loadMoreIntentRef.current = true;
+    loadNextPage();
+  };
+
   const initialLoading = loading && lists.length === 0;
   const pageError = error !== null && lists.length === 0 && !loading;
   const listError = error !== null ? describeListError(error, 'lists.loadError') : null;
@@ -110,11 +175,13 @@ export function ListsPage() {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">{t('lists.title')}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-semibold text-slate-900">
+          {t('lists.title')}
+        </h1>
         {!initialLoading && (
           <button
             type="button"
-            onClick={() => setFormState({ kind: 'create' })}
+            onClick={(event) => openForm(event.currentTarget, { kind: 'create' })}
             className="rounded bg-slate-900 px-3 py-1 text-sm font-medium text-white"
           >
             {t('lists.new')}
@@ -127,7 +194,7 @@ export function ListsPage() {
           key="create"
           titleKey="lists.new"
           onSubmit={submitCreate}
-          onCancel={() => setFormState(null)}
+          onCancel={closeForm}
         />
       )}
       {formState?.kind === 'rename' && (
@@ -136,7 +203,7 @@ export function ListsPage() {
           titleKey="lists.rename"
           initialName={formState.list.name}
           onSubmit={(name) => submitRename(formState.list.id, name)}
-          onCancel={() => setFormState(null)}
+          onCancel={closeForm}
         />
       )}
 
@@ -175,7 +242,7 @@ export function ListsPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setFormState({ kind: 'rename', list })}
+                    onClick={(event) => openForm(event.currentTarget, { kind: 'rename', list })}
                     className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
                   >
                     {t('lists.rename')}
@@ -202,8 +269,8 @@ export function ListsPage() {
           {hasMore && (
             <button
               type="button"
-              onClick={loadNextPage}
-              disabled={loadingMore}
+              aria-disabled={loadingMore || undefined}
+              onClick={handleLoadMore}
               className="w-fit rounded border border-slate-300 px-3 py-1 text-sm text-slate-900"
             >
               {t('filter.loadMore')}

@@ -182,6 +182,9 @@ describe('ListsPage', () => {
     expect(allItems[1]).toHaveTextContent(LIST_2.name);
     expect(allItems[2]).toHaveTextContent(LIST_3.name);
     expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
+    });
     const requests = listRequests(fetchMock);
     expect(requests).toHaveLength(2);
     expect(requests[1]?.searchParams.get('page')).toBe('1');
@@ -269,6 +272,9 @@ describe('ListsPage', () => {
     expect(await screen.findByText(createName)).toBeInTheDocument();
     expect(postBody).toEqual({ name: createName });
     expect(screen.queryByLabelText('Nombre de la lista')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
+    });
     const requests = listRequests(fetchMock);
     expect(requests).toHaveLength(2);
     expect(requests[1]?.searchParams.get('page')).toBe('0');
@@ -291,7 +297,8 @@ describe('ListsPage', () => {
     const user = userEvent.setup();
     renderWithProviders({ initialEntries: ['/listas'] });
     await screen.findByText('Todavía no tienes listas');
-    await user.click(screen.getByRole('button', { name: 'Nueva lista' }));
+    const newButton = screen.getByRole('button', { name: 'Nueva lista' });
+    await user.click(newButton);
 
     const input = screen.getByLabelText('Nombre de la lista');
     await user.click(input);
@@ -311,6 +318,7 @@ describe('ListsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByLabelText('Nombre de la lista')).not.toBeInTheDocument();
+    expect(newButton).toHaveFocus();
   });
 
   it('valida el cambio de nombre sin petición y conserva el nombre anterior de la lista', async () => {
@@ -345,12 +353,44 @@ describe('ListsPage', () => {
     expect(patchBodies).toHaveLength(0);
     expect(screen.getByText(LIST_1.name)).toBeInTheDocument();
 
+    await user.type(input, 'a'.repeat(129));
+    expect(
+      await screen.findByText('El nombre de la lista no puede superar los 128 caracteres.'),
+    ).toBeInTheDocument();
+    expect(patchBodies).toHaveLength(0);
+    await user.clear(input);
+
     await user.type(input, 'Compra actualizada');
     await user.click(screen.getByRole('button', { name: 'Guardar' }));
 
     expect(await screen.findByText('Compra actualizada')).toBeInTheDocument();
     expect(patchBodies).toEqual([{ name: 'Compra actualizada' }]);
     expect(screen.queryByLabelText('Nombre de la lista')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
+    });
+  });
+
+  it('al cancelar el renombrado devuelve el foco al botón que lo abrió', async () => {
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText(LIST_1.name);
+    const renameButton = within(screen.getByRole('listitem')).getByRole('button', {
+      name: 'Renombrar',
+    });
+    await user.click(renameButton);
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(screen.queryByLabelText('Nombre de la lista')).not.toBeInTheDocument();
+    expect(renameButton).toHaveFocus();
   });
 
   it.each(['OWNER_MISMATCH', 'ACCESS_DENIED'])(
@@ -486,6 +526,9 @@ describe('ListsPage', () => {
     expect(await screen.findByText('Todavía no tienes listas')).toBeInTheDocument();
     expect(screen.queryByText(LIST_1.name)).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Mis listas' })).toHaveFocus();
+    });
   });
 
   it('muestra el error de permiso dentro del diálogo de borrado y conserva la lista', async () => {
@@ -640,6 +683,36 @@ describe('ListsPage', () => {
       await screen.findByText('Ha ocurrido un error inesperado. Vuelve a intentarlo más tarde.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Identificador del error: correlacion-xyz')).toBeInTheDocument();
+    expect(input).toHaveValue('Compra');
+    expect(postCalls).toBe(1);
+  });
+
+  it('muestra el aviso de límite de peticiones y conserva lo escrito', async () => {
+    let postCalls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([]);
+      }
+      if (url.pathname === '/lists' && init.method === 'POST') {
+        postCalls += 1;
+        return problem({ status: 429, code: 'RATE_LIMIT_EXCEEDED' });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText('Todavía no tienes listas');
+    await user.click(screen.getByRole('button', { name: 'Nueva lista' }));
+    const input = screen.getByLabelText('Nombre de la lista');
+    await user.type(input, 'Compra');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(
+      await screen.findByText(
+        'Has hecho demasiadas peticiones en poco tiempo. Espera un momento y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
     expect(input).toHaveValue('Compra');
     expect(postCalls).toBe(1);
   });
