@@ -16,6 +16,7 @@ import dev.ivborrezo.shoppinglist.gateway.support.OidcLoginTestClient.LoginSessi
 import dev.ivborrezo.shoppinglist.gateway.support.TestOidcProvider;
 import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
 import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterAll;
@@ -201,12 +202,15 @@ class SessionSecurityIntegrationIT {
   }
 
   @Test
-  void logout_invalidatesSessionAndClearsCookie() {
+  void logout_returnsContinueUrlAndClearsCookie() {
     LoginSession session = loginClient.login();
 
     ExchangeResult result = loginClient.logout(session);
 
-    assertThat(result.getStatus()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(result.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(result.getResponseHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+    assertThat(new String(result.getResponseBodyContent(), StandardCharsets.UTF_8))
+        .contains("\"continueUrl\":\"/logout/continue?ticket=");
 
     ResponseCookie cleared = result.getResponseCookies().getFirst(SESSION_COOKIE);
     assertThat(cleared).isNotNull();
@@ -217,7 +221,7 @@ class SessionSecurityIntegrationIT {
   @Test
   void oldCookieAfterLogout_returns401() {
     LoginSession session = loginClient.login();
-    assertThat(loginClient.logout(session).getStatus()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(loginClient.logout(session).getStatus()).isEqualTo(HttpStatus.OK);
 
     webTestClient
         .get()

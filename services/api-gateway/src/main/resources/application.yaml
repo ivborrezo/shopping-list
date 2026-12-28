@@ -75,6 +75,7 @@ api-gateway:
     roles-claim: ${SECURITY_JWT_ROLES_CLAIM:roles}
     session-ttl: 30m
     max-sessions: 10000
+    logout-ticket-ttl: 10s
 
 management:
   endpoints:
