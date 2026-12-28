@@ -2,6 +2,7 @@ package dev.ivborrezo.shoppinglist.gateway.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ivborrezo.shoppinglist.gateway.correlation.CorrelationContext;
 import dev.ivborrezo.shoppinglist.gateway.support.GatewayTestDestinations;
 import dev.ivborrezo.shoppinglist.gateway.support.OidcLoginTestClient;
 import dev.ivborrezo.shoppinglist.gateway.support.OidcLoginTestClient.LoginSession;
@@ -28,8 +29,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * Test de integración de la ruta de identidad y estado de la sesión del borde.
  *
  * <p>Cubre la respuesta {@code 200} con los datos de identidad leídos de la sesión OIDC, la omisión
- * de nombre y correo cuando el proveedor no los aporta, la cabecera {@code Cache-Control: no-store}
- * y el rechazo {@code 401 UNAUTHENTICATED} con cabeceras CORS cuando no hay sesión.
+ * de nombre y correo cuando el proveedor no los aporta, la cabecera {@code Cache-Control:
+ * no-store}, las cabeceras CORS de la respuesta {@code 200} con origen permitido y el rechazo
+ * {@code 401 UNAUTHENTICATED} con cabeceras CORS cuando no hay sesión.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -88,6 +90,28 @@ class SessionIntegrationIT {
         .doesNotContain(TestOidcProvider.ACCESS_TOKEN)
         .doesNotContain("id_token")
         .doesNotContain("access_token");
+  }
+
+  @Test
+  void session_withOrigin_returnsCorsHeaders() {
+    LoginSession session = loginClient.login();
+
+    ExchangeResult result =
+        webTestClient
+            .get()
+            .uri("/session")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .cookie(OidcLoginTestClient.SESSION_COOKIE, session.sessionCookie())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
+
+    HttpHeaders headers = result.getResponseHeaders();
+    assertThat(headers.getAccessControlAllowOrigin()).isEqualTo(ALLOWED_ORIGIN);
+    assertThat(headers.getAccessControlAllowCredentials()).isTrue();
+    assertThat(headers.getVary()).contains(HttpHeaders.ORIGIN);
+    assertThat(headers.getAccessControlExposeHeaders()).contains(CorrelationContext.HEADER_NAME);
   }
 
   @Test
