@@ -6,6 +6,7 @@
 #      de forma fiable. Pure bash, sin invocar toolchains.
 #   2. Spotless :check sobre los servicios Java afectados.
 #   3. Checkstyle :check sobre los mismos servicios Java afectados.
+#   4. ESLint y Prettier sobre todo frontend/ cuando el commit le toca.
 #
 # Fail-fast: si la Capa 1 detecta un problema, no arrancan las
 # toolchains (startup JVM de 2-5s). El dispatch extrae el directorio
@@ -163,5 +164,43 @@ for svc in "${services[@]+"${services[@]}"}"; do
   echo "[checkstyle] $svc"
   ./services/"$svc"/mvnw -f services/"$svc"/pom.xml checkstyle:check
 done
+
+# ─── Capa 4 — Dispatch frontend ────────────────────────────────
+has_frontend=0
+for f in "${staged[@]+"${staged[@]}"}"; do
+  [[ -z "$f" ]] && continue
+  case "$f" in
+    frontend/*)
+      has_frontend=1
+      break
+      ;;
+  esac
+done
+
+if ((has_frontend)); then
+  if ! command -v node >/dev/null 2>&1; then
+    cat >&2 <<'EOF'
+[frontend] no se encuentra node en el PATH para ejecutar ESLint y Prettier.
+Activa la versión fijada en frontend/.nvmrc desde el directorio frontend:
+  nvm use
+EOF
+    exit 1
+  fi
+
+  if [[ ! -x frontend/node_modules/.bin/eslint || ! -x frontend/node_modules/.bin/prettier ]]; then
+    cat >&2 <<'EOF'
+[frontend] faltan las dependencias locales para ejecutar ESLint y Prettier.
+Instálalas desde la raíz con:
+  cd frontend && npm ci
+EOF
+    exit 1
+  fi
+
+  echo "[frontend] eslint"
+  (cd frontend && ./node_modules/.bin/eslint .)
+
+  echo "[frontend] prettier"
+  (cd frontend && ./node_modules/.bin/prettier --check .)
+fi
 
 exit 0
