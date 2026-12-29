@@ -27,7 +27,10 @@ function sessionRoutes() {
     if (path === '/session' && method === 'GET') {
       return sessionOk();
     }
-    if ((path === '/lists' || path === '/base-products') && method === 'GET') {
+    if (
+      (path === '/lists' || path === '/base-products' || path === '/user-products') &&
+      method === 'GET'
+    ) {
       return emptyPage();
     }
     return new Response(null, { status: 404 });
@@ -505,6 +508,60 @@ describe('AppShell', () => {
     expect(router.state.location.pathname).toBe('/productos/catalogo');
   });
 
+  it('en móvil cambia entre Catálogo base y Mis productos con el control de vistas', async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+    const { router } = renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    const catalogLink = screen.getByRole('link', { name: 'Catálogo base' });
+    const ownLink = screen.getByRole('link', { name: 'Mis productos' });
+    expect(catalogLink).toHaveAttribute('aria-current', 'page');
+    expect(ownLink).not.toHaveAttribute('aria-current');
+
+    await user.click(ownLink);
+
+    expect(await screen.findByRole('heading', { name: 'Mis productos' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/mis-productos');
+    expect(screen.getByRole('link', { name: 'Mis productos' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Catálogo base' })).not.toHaveAttribute('aria-current');
+
+    await user.click(screen.getByRole('link', { name: 'Catálogo base' }));
+
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/catalogo');
+  });
+
+  it('en escritorio cambia la vista del panel de Productos y conserva el de Listas', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+    const { router } = renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Catálogo base' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Mis productos' }));
+
+    expect(await screen.findByRole('heading', { name: 'Mis productos' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/mis-productos');
+    expect(screen.getByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mis productos' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Catálogo base' })).not.toHaveAttribute('aria-current');
+  });
+
   it('en escritorio muestra los dos paneles, los cierra y siempre deja al menos uno abierto', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
@@ -675,4 +732,20 @@ describe('AppShell', () => {
       expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
     },
   );
+
+  it('en escritorio la ruta /productos/mis-productos/ con barra final pinta los paneles de su sección', async () => {
+    stubMatchMedia(true);
+    stubFetch(sessionRoutes());
+
+    renderWithProviders({ initialEntries: ['/productos/mis-productos/'] });
+
+    expect(await screen.findByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis productos' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mis productos' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
 });

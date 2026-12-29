@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
-import { useNavigate, type RouteObject } from 'react-router';
+import { Outlet, useNavigate, type RouteObject } from 'react-router';
 import { WelcomeScreen } from '../features/session/WelcomeScreen';
 import { SessionGuard } from '../features/session/SessionGuard';
 import { RouteNotFound } from '../features/session/RouteNotFound';
 import { consumeReturnTo } from '../features/session/returnTo';
 import { ListsPage } from '../features/lists/ListsPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { OwnProductsPage } from '../features/own-products/OwnProductsPage';
 import { useSession } from './session/useSession';
-import { AppShell } from './AppShell';
+import { AppShell, ProductsViewSwitch } from './AppShell';
 
 function HomeRoute() {
   const { status } = useSession();
@@ -26,6 +27,17 @@ function HomeRoute() {
   return <WelcomeScreen />;
 }
 
+function ProductsLayout() {
+  return (
+    <SessionGuard>
+      <div className="flex flex-col">
+        <ProductsViewSwitch />
+        <Outlet />
+      </div>
+    </SessionGuard>
+  );
+}
+
 export const routes: RouteObject[] = [
   {
     element: <AppShell />,
@@ -40,12 +52,12 @@ export const routes: RouteObject[] = [
         ),
       },
       {
-        path: '/productos/catalogo',
-        element: (
-          <SessionGuard>
-            <CatalogPage />
-          </SessionGuard>
-        ),
+        path: '/productos',
+        element: <ProductsLayout />,
+        children: [
+          { path: 'catalogo', element: <CatalogPage /> },
+          { path: 'mis-productos', element: <OwnProductsPage /> },
+        ],
       },
       { path: '*', element: <RouteNotFound /> },
     ],
