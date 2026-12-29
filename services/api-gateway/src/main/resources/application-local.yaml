@@ -25,3 +25,7 @@ management:
 api-gateway:
   rate-limit:
     requests: 600
+
+gateway:
+  frontend:
+    base-url: http://localhost:5173

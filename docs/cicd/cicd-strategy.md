@@ -477,3 +477,23 @@ Lo que **no** cubre esta estrategia, coherente con ADR-009:
 - [ADR-008 — Testcontainers para testing de integración](../adr/ADR-008-testcontainers-para-testing-de-integracion.md):
   Fija Testcontainers + `@ServiceConnection`; delegó el "Docker-in-Docker
   en CI a vigilar" y el "gate de calidad en CI" a este documento.
+
+## 13. Nota de actualización — build con el Maven de la imagen base
+
+Los `Dockerfile` de los servicios Java construyen la etapa `builder` sobre
+`maven:3.9.16-eclipse-temurin-21`, que ya trae Maven, y compilan con
+`mvn clean package -DskipTests`. No copian `.mvn` ni `mvnw` a la imagen y el
+cache mount de BuildKit apunta solo a `/root/.m2/repository`
+(`--mount=type=cache,target=/root/.m2/repository`), actualizando el target
+`/root/.m2` que describe §6.2.
+
+El motivo es un fallo de los builds en paralelo que lanza Compose: compartían
+el cache mount sin `id` en `/root/.m2` y la extracción simultánea del wrapper
+a esa misma ruta fallaba con `bin/mvn: not found`. La imagen base con Maven y
+la caché acotada al repositorio de dependencias evitan la colisión y conservan
+la caché entre builds.
+
+El wrapper Maven sigue en el repositorio y sigue siendo el camino de ejecución
+en el host, en los workflows de CI (los steps Maven de §4 siguen invocando
+`mvnw`) y en el hook de pre-commit. El caching `type=gha,mode=max` de §6.2 y
+el step de `docker build` que valida los `Dockerfile` no cambian.

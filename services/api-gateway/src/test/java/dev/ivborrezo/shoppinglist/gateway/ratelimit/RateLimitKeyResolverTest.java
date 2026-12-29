@@ -122,6 +122,7 @@ class RateLimitKeyResolverTest {
         "sub",
         "roles",
         Duration.ofMinutes(30),
-        10_000);
+        10_000,
+        Duration.ofSeconds(10));
   }
 }

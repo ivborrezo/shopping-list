@@ -75,6 +75,7 @@ api-gateway:
     roles-claim: ${SECURITY_JWT_ROLES_CLAIM:roles}
     session-ttl: 30m
     max-sessions: 10000
+    logout-ticket-ttl: 10s
 
 management:
   endpoints:
@@ -84,6 +85,10 @@ management:
   endpoint:
     health:
       show-details: never
+
+gateway:
+  frontend:
+    base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
 
 product-service:
   client:

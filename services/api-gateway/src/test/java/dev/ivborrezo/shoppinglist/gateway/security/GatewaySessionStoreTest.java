@@ -105,6 +105,7 @@ class GatewaySessionStoreTest {
         "sub",
         "roles",
         sessionTtl,
-        maxSessions);
+        maxSessions,
+        Duration.ofSeconds(10));
   }
 }
