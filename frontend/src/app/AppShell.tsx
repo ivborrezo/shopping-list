@@ -12,10 +12,10 @@ import { useLayout, type Section } from './layout/LayoutProvider';
 import { useSwipeGesture } from './layout/useSwipeGesture';
 
 function sectionFromPath(pathname: string): Section | null {
-  if (pathname === '/listas' || pathname.startsWith('/listas/')) {
+  if (pathname === '/listas') {
     return 'lists';
   }
-  if (pathname === '/productos' || pathname.startsWith('/productos/')) {
+  if (pathname === '/productos/catalogo') {
     return 'products';
   }
   return null;

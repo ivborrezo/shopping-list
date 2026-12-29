@@ -605,4 +605,59 @@ describe('AppShell', () => {
 
     await expectNoAccessibilityViolations(container);
   });
+
+  it.each([
+    {
+      path: '/productos/desconocida',
+      layout: 'escritorio',
+      matches: true,
+    },
+    {
+      path: '/listas/desconocida',
+      layout: 'escritorio',
+      matches: true,
+    },
+    {
+      path: '/productos/desconocida',
+      layout: 'móvil',
+      matches: false,
+    },
+  ])(
+    'en $layout la ruta desconocida $path muestra RouteNotFound sin pintar paneles',
+    async ({ path, matches }) => {
+      stubMatchMedia(matches);
+      stubFetch(sessionRoutes());
+
+      renderWithProviders({ initialEntries: [path] });
+
+      expect(await screen.findByText('Esta página no existe.')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Listas' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Productos' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Catálogo base' })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    JSON.stringify({ menu: 'desconocido', panels: ['lists', 'products'] }),
+    JSON.stringify({ menu: 'expanded', panels: 'lists' }),
+    JSON.stringify({ menu: 'expanded', panels: [] }),
+    JSON.stringify({ menu: 'expanded', panels: ['productos'] }),
+    JSON.stringify({ menu: 'expanded', panels: ['lists', 'lists'] }),
+  ])(
+    'en escritorio aplica la disposición por defecto ante un JSON con valores no reconocidos: %s',
+    async (rawLayout) => {
+      stubMatchMedia(true);
+      localStorage.setItem('shoppinglist.layout', rawLayout);
+      stubFetch(sessionRoutes());
+
+      renderWithProviders({ initialEntries: ['/listas'] });
+
+      expect(await screen.findByRole('complementary', { name: 'Menú' })).toBeInTheDocument();
+      expect(await screen.findByRole('region', { name: 'Listas' })).toBeInTheDocument();
+      expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(localStorage.getItem('shoppinglist.layout')).toBe(DEFAULT_LAYOUT);
+      });
+    },
+  );
 });
