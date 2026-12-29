@@ -57,8 +57,11 @@ describe('ListsPage', () => {
 
     expect(await screen.findByText('Cargando tus listas…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nueva lista' })).not.toBeInTheDocument();
-    const initialRequests = listRequests(fetchMock);
-    expect(initialRequests).toHaveLength(1);
+    const initialRequests = await waitFor(() => {
+      const requests = listRequests(fetchMock);
+      expect(requests).toHaveLength(1);
+      return requests;
+    });
     expect(initialRequests[0]?.searchParams.get('page')).toBe('0');
     expect(initialRequests[0]?.searchParams.get('size')).toBe('20');
 
