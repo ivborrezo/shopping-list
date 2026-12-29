@@ -7,31 +7,10 @@ import type { UserProduct } from '../../api/types';
 import { useSession } from '../../app/session/useSession';
 import { CategorySelector } from '../../components/CategorySelector';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { useOwnProducts } from './useOwnProducts';
+import { useOwnProductsContext } from './OwnProductsLayout';
+import { readOwnProductsRouteState, type OwnProductsRouteState } from './useOwnProducts';
 
-interface CreatedProductNotice {
-  id: string;
-  name: string;
-}
-
-export interface OwnProductsRouteState {
-  createdProduct?: CreatedProductNotice;
-}
-
-function readCreatedProduct(state: unknown): CreatedProductNotice | null {
-  if (typeof state !== 'object' || state === null) {
-    return null;
-  }
-  const created = (state as OwnProductsRouteState).createdProduct;
-  if (typeof created !== 'object' || created === null) {
-    return null;
-  }
-  const { id, name } = created as { id?: unknown; name?: unknown };
-  if (typeof id !== 'string' || typeof name !== 'string') {
-    return null;
-  }
-  return { id, name };
-}
+export type { OwnProductsRouteState };
 
 export function OwnProductsPage() {
   const { t } = useTranslation();
@@ -50,7 +29,7 @@ export function OwnProductsPage() {
     loadNextPage,
     deleteProduct,
     removeProductFromList,
-  } = useOwnProducts();
+  } = useOwnProductsContext();
   const [deletingProduct, setDeletingProduct] = useState<UserProduct | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ErrorPresentation | null>(null);
@@ -60,7 +39,9 @@ export function OwnProductsPage() {
   const lastItemRef = useRef<HTMLLIElement>(null);
   const loadMoreIntentRef = useRef(false);
   const wasLoadingMoreRef = useRef(false);
-  const createdProduct = readCreatedProduct(location.state);
+  const routeState = readOwnProductsRouteState(location.state);
+  const createdProduct = routeState.createdProduct ?? null;
+  const notice = routeState.notice ?? null;
 
   useEffect(() => {
     if (isUnauthenticated(error)) {
@@ -154,7 +135,9 @@ export function OwnProductsPage() {
         </h1>
         <button
           type="button"
-          onClick={() => navigate('/productos/mis-productos/nuevo')}
+          onClick={() =>
+            navigate('/productos/mis-productos/nuevo', { state: { ownListVisited: true } })
+          }
           className="rounded bg-slate-900 px-3 py-1 text-sm font-medium text-white"
         >
           {t('ownProducts.new')}
@@ -176,10 +159,20 @@ export function OwnProductsPage() {
           <p>{t('ownProducts.created', { nombre: createdProduct.name })}</p>
           <Link
             to={`/productos/mis-productos/${encodeURIComponent(createdProduct.id)}`}
+            state={{ ownListVisited: true }}
             className="font-medium underline"
           >
             {t('ownProducts.created.open')}
           </Link>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {t(notice.messageKey)}
         </div>
       )}
 
@@ -228,7 +221,9 @@ export function OwnProductsPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      navigate(`/productos/mis-productos/${encodeURIComponent(product.id)}`)
+                      navigate(`/productos/mis-productos/${encodeURIComponent(product.id)}`, {
+                        state: { ownListVisited: true },
+                      })
                     }
                     className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
                   >

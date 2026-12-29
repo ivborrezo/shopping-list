@@ -12,8 +12,11 @@ export interface CategorySelectorProps {
   value: Category | null;
   onChange: (category: Category | null) => void;
   localOptionLabel: string;
+  label?: string;
   disabled?: boolean;
   disabledHint?: string;
+  errorMessage?: string | null;
+  noticeMessage?: string | null;
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -28,6 +31,7 @@ interface CategoryDialogContentProps {
   value: Category | null;
   onChange: (category: Category | null) => void;
   localOptionLabel: string;
+  label: string;
   onClose: () => void;
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
@@ -36,6 +40,7 @@ function CategoryDialogContent({
   value,
   onChange,
   localOptionLabel,
+  label,
   onClose,
   triggerRef,
 }: CategoryDialogContentProps) {
@@ -165,10 +170,12 @@ function CategoryDialogContent({
       ? describeError(error, 'filter.categoryError')
       : null;
 
+  const selectedOutside = value !== null && !items.some((category) => category.id === value.id);
+
   return (
     <dialog
       ref={dialogRef}
-      aria-label={t('filter.categoryLabel')}
+      aria-label={label}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -179,7 +186,7 @@ function CategoryDialogContent({
       <div className="flex flex-col gap-3">
         <div
           role="radiogroup"
-          aria-label={t('filter.categoryLabel')}
+          aria-label={label}
           aria-live="polite"
           aria-relevant="additions"
           className="flex max-h-80 flex-col gap-2 overflow-y-auto"
@@ -191,9 +198,26 @@ function CategoryDialogContent({
               name={groupName}
               checked={value === null}
               onChange={() => selectOption(null)}
+              onClick={() => {
+                if (value === null) {
+                  selectOption(null);
+                }
+              }}
             />
             <span>{localOptionLabel}</span>
           </label>
+          {selectedOutside && value !== null && (
+            <label className="flex items-center gap-2 text-slate-900">
+              <input
+                type="radio"
+                name={groupName}
+                checked
+                onChange={() => selectOption(value)}
+                onClick={() => selectOption(value)}
+              />
+              <span>{value.name}</span>
+            </label>
+          )}
           {items.map((category) => (
             <label key={category.id} className="flex items-center gap-2 text-slate-900">
               <input
@@ -253,23 +277,34 @@ export function CategorySelector({
   value,
   onChange,
   localOptionLabel,
+  label,
   disabled = false,
   disabledHint,
+  errorMessage,
+  noticeMessage,
 }: CategorySelectorProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const hintId = useId();
+  const errorId = useId();
+  const noticeId = useId();
+  const resolvedLabel = label ?? t('filter.categoryLabel');
 
   const closeDialog = useCallback(() => {
     setOpen(false);
   }, []);
 
-  const buttonLabel = value
-    ? `${t('filter.categoryLabel')}: ${value.name}`
-    : t('filter.categoryLabel');
+  const buttonLabel = value ? `${resolvedLabel}: ${value.name}` : resolvedLabel;
 
   const hint = disabled ? disabledHint : undefined;
+  const describedBy = [
+    hint ? hintId : null,
+    errorMessage ? errorId : null,
+    noticeMessage ? noticeId : null,
+  ]
+    .filter((id): id is string => id !== null)
+    .join(' ');
 
   return (
     <div className="flex flex-col gap-1">
@@ -279,7 +314,8 @@ export function CategorySelector({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-disabled={disabled || undefined}
-        aria-describedby={hint ? hintId : undefined}
+        aria-invalid={errorMessage || noticeMessage ? true : undefined}
+        aria-describedby={describedBy || undefined}
         onClick={() => {
           if (!disabled) {
             setOpen(true);
@@ -294,11 +330,22 @@ export function CategorySelector({
           {hint}
         </p>
       )}
+      {noticeMessage && (
+        <p id={noticeId} role="alert" className="text-sm text-red-700">
+          {noticeMessage}
+        </p>
+      )}
+      {errorMessage && (
+        <p id={errorId} role="alert" className="text-sm text-red-700">
+          {errorMessage}
+        </p>
+      )}
       {open && (
         <CategoryDialogContent
           value={value}
           onChange={onChange}
           localOptionLabel={localOptionLabel}
+          label={resolvedLabel}
           onClose={closeDialog}
           triggerRef={triggerRef}
         />

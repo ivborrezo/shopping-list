@@ -6,6 +6,8 @@ import { LanguageSelector } from '../components/LanguageSelector';
 import { registrationUrl, recoveryUrl } from '../api/session';
 import { ListsPage } from '../features/lists/ListsPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { OwnProductForm } from '../features/own-products/OwnProductForm';
+import { OwnProductsLayout } from '../features/own-products/OwnProductsLayout';
 import { OwnProductsPage } from '../features/own-products/OwnProductsPage';
 import { SessionGuard } from '../features/session/SessionGuard';
 import { useSession } from './session/useSession';
@@ -18,19 +20,44 @@ function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/';
 }
 
+type ProductFormRoute = { kind: 'new' } | { kind: 'edit'; id: string };
+
+function productFormFromPath(pathname: string): ProductFormRoute | null {
+  const normalized = normalizePath(pathname);
+  if (normalized === '/productos/mis-productos/nuevo') {
+    return { kind: 'new' };
+  }
+  const match = /^\/productos\/mis-productos\/([^/]+)$/.exec(normalized);
+  if (match?.[1]) {
+    let id = match[1];
+    try {
+      id = decodeURIComponent(match[1]);
+    } catch {
+      return null;
+    }
+    return { kind: 'edit', id };
+  }
+  return null;
+}
+
+function isOwnProductsPath(pathname: string): boolean {
+  const normalized = normalizePath(pathname);
+  return normalized === '/productos/mis-productos' || productFormFromPath(normalized) !== null;
+}
+
 function sectionFromPath(pathname: string): Section | null {
   const normalized = normalizePath(pathname);
   if (normalized === '/listas') {
     return 'lists';
   }
-  if (normalized === '/productos/catalogo' || normalized === '/productos/mis-productos') {
+  if (normalized === '/productos/catalogo' || isOwnProductsPath(normalized)) {
     return 'products';
   }
   return null;
 }
 
 function productsViewFromPath(pathname: string): ProductsView {
-  return normalizePath(pathname) === '/productos/mis-productos' ? 'own' : 'catalog';
+  return isOwnProductsPath(pathname) ? 'own' : 'catalog';
 }
 
 function sectionPath(section: Section): string {
@@ -271,6 +298,8 @@ export function AppShell() {
 
   const currentSection = sectionFromPath(location.pathname);
   const productsView = productsViewFromPath(location.pathname);
+  const ownProductsPath = isOwnProductsPath(location.pathname);
+  const productFormRoute = productFormFromPath(location.pathname);
 
   const swipeHandlers = useSwipeGesture({
     enabled: !isDesktop,
@@ -308,9 +337,12 @@ export function AppShell() {
 
   const showDesktopSidebar = isDesktop && !desktopMenuCollapsed;
   const showDesktopPanels = isDesktop && currentSection !== null;
-  const listsVisible = focusedSection !== null ? focusedSection === 'lists' : listsPanelOpen;
+  const effectiveFocusedSection =
+    focusedSection !== null ? focusedSection : productFormRoute !== null ? 'products' : null;
+  const listsVisible =
+    effectiveFocusedSection !== null ? effectiveFocusedSection === 'lists' : listsPanelOpen;
   const productsVisible =
-    focusedSection !== null ? focusedSection === 'products' : productsPanelOpen;
+    effectiveFocusedSection !== null ? effectiveFocusedSection === 'products' : productsPanelOpen;
 
   const handleSectionClick = (section: Section) => {
     if (!isDesktop) {
@@ -421,7 +453,23 @@ export function AppShell() {
                     onClose={() => closePanel('products')}
                   >
                     <ProductsViewSwitch />
-                    {productsView === 'own' ? <OwnProductsPage /> : <CatalogPage />}
+                    {ownProductsPath ? (
+                      <OwnProductsLayout>
+                        {productFormRoute !== null ? (
+                          <OwnProductForm
+                            productId={
+                              productFormRoute.kind === 'edit' ? productFormRoute.id : undefined
+                            }
+                          />
+                        ) : (
+                          <OwnProductsPage />
+                        )}
+                      </OwnProductsLayout>
+                    ) : productsView === 'own' ? (
+                      <OwnProductsPage />
+                    ) : (
+                      <CatalogPage />
+                    )}
                   </SectionPanel>
                 )}
               </div>

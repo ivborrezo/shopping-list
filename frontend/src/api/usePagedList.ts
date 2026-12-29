@@ -20,6 +20,7 @@ export interface UsePagedListOptions<T> {
   fetchPage: FetchPage<T>;
   pageSize?: number;
   resetKey?: unknown;
+  enabled?: boolean;
 }
 
 export interface UsePagedListResult<T> {
@@ -110,6 +111,7 @@ export function usePagedList<T>({
   fetchPage,
   pageSize = DEFAULT_PAGE_SIZE,
   resetKey,
+  enabled = true,
 }: UsePagedListOptions<T>): UsePagedListResult<T> {
   const [state, dispatch] = useReducer(pagedListReducer<T>, pageSize, createInitialState<T>);
   const fetchPageRef = useRef(fetchPage);
@@ -145,6 +147,9 @@ export function usePagedList<T>({
   );
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     dispatch({ type: 'start', size: pageSize });
     loadPage(0, false);
     return () => {
@@ -152,7 +157,7 @@ export function usePagedList<T>({
       controllerRef.current?.abort();
       controllerRef.current = null;
     };
-  }, [loadPage, pageSize, resetKey]);
+  }, [enabled, loadPage, pageSize, resetKey]);
 
   const reload = useCallback(() => {
     dispatch({ type: 'start', size: pageSize });

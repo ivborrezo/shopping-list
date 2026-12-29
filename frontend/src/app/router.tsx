@@ -6,6 +6,8 @@ import { RouteNotFound } from '../features/session/RouteNotFound';
 import { consumeReturnTo } from '../features/session/returnTo';
 import { ListsPage } from '../features/lists/ListsPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { OwnProductForm } from '../features/own-products/OwnProductForm';
+import { OwnProductsLayout } from '../features/own-products/OwnProductsLayout';
 import { OwnProductsPage } from '../features/own-products/OwnProductsPage';
 import { useSession } from './session/useSession';
 import { AppShell, ProductsViewSwitch } from './AppShell';
@@ -56,7 +58,19 @@ export const routes: RouteObject[] = [
         element: <ProductsLayout />,
         children: [
           { path: 'catalogo', element: <CatalogPage /> },
-          { path: 'mis-productos', element: <OwnProductsPage /> },
+          {
+            path: 'mis-productos',
+            element: (
+              <OwnProductsLayout>
+                <Outlet />
+              </OwnProductsLayout>
+            ),
+            children: [
+              { index: true, element: <OwnProductsPage /> },
+              { path: 'nuevo', element: <OwnProductForm /> },
+              { path: ':id', element: <OwnProductForm /> },
+            ],
+          },
         ],
       },
       { path: '*', element: <RouteNotFound /> },

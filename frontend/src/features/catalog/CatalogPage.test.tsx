@@ -14,6 +14,7 @@ import {
 } from '../../test/fixtures/catalog';
 import {
   internalErrorProblem,
+  json,
   networkError,
   problem,
   rateLimitProblem,
@@ -98,6 +99,42 @@ describe('CatalogPage', () => {
 
     expect(await screen.findByText(BASE_PRODUCT_MILK.name)).toBeInTheDocument();
     expect(screen.queryByText('Cargando el catálogo…')).not.toBeInTheDocument();
+  });
+
+  it('abre el formulario de alta relleno desde la acción de crear un producto propio', async () => {
+    const user = userEvent.setup();
+    const baseProduct = { ...BASE_PRODUCT_MILK, calories: 64 };
+    let categoryDetailCalls = 0;
+    catalogFetch((url, init) => {
+      if (url.pathname === '/base-products' && init.method === 'GET') {
+        return baseProductPageResponse([baseProduct]);
+      }
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && init.method === 'GET') {
+        categoryDetailCalls += 1;
+        return json(CATEGORY_DAIRY);
+      }
+      return undefined;
+    });
+
+    const { router } = renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+    const action = await screen.findByRole('button', {
+      name: 'Crear un producto propio a partir de “Leche entera”',
+    });
+    expect(action).toBeVisible();
+
+    await user.click(action);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Nuevo producto propio' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/mis-productos/nuevo');
+    expect(screen.getByLabelText('Nombre')).toHaveValue(baseProduct.name);
+    expect(screen.getByLabelText('Descripción')).toHaveValue(baseProduct.description);
+    expect(screen.getByLabelText('Unidad por defecto')).toHaveValue('L');
+    expect(screen.getByLabelText('Calorías')).toHaveValue('64');
+    expect(screen.getByLabelText('Unidad de las calorías')).toHaveValue('ML');
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+    expect(categoryDetailCalls).toBe(1);
   });
 
   it('muestra «No hay resultados» cuando no hay productos', async () => {
