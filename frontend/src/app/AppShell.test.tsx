@@ -660,4 +660,19 @@ describe('AppShell', () => {
       });
     },
   );
+
+  it.each(['/listas/', '/productos/catalogo/'])(
+    'en escritorio la ruta %s con barra final pinta los paneles de su sección',
+    async (path) => {
+      stubMatchMedia(true);
+      stubFetch(sessionRoutes());
+
+      renderWithProviders({ initialEntries: [path] });
+
+      expect(await screen.findByRole('region', { name: 'Listas' })).toBeInTheDocument();
+      expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    },
+  );
 });
