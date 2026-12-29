@@ -137,6 +137,7 @@ describe('CatalogPage', () => {
     expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
     expect(calls).toBe(1);
     const retry = screen.getByRole('button', { name: 'Volver a intentar' });
+    expect(retry).not.toHaveFocus();
     await user.click(retry);
 
     expect(await screen.findByText(BASE_PRODUCT_MILK.name)).toBeInTheDocument();
@@ -329,8 +330,12 @@ describe('CatalogPage', () => {
     expect(screen.getByText('Producto 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
     expect(pageOneCalls).toBe(1);
+    const retry = screen.getByRole('button', { name: 'Volver a intentar' });
+    await waitFor(() => {
+      expect(retry).toHaveFocus();
+    });
 
-    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+    await user.click(retry);
 
     expect(await screen.findByText('Producto 21')).toBeInTheDocument();
     expect(pageOneCalls).toBe(2);

@@ -262,6 +262,8 @@ describe('CategorySelector', () => {
     ).not.toBeInTheDocument();
     expect(calls).toBe(1);
     const retry = within(dialog).getByRole('button', { name: 'Volver a intentar' });
+    expect(retry).not.toHaveFocus();
+    expect(within(dialog).getByRole('radio', { name: 'Todas las categorías' })).toHaveFocus();
     await user.click(retry);
     expect(calls).toBe(2);
     const localOption = within(dialog).getByRole('radio', { name: 'Todas las categorías' });
@@ -314,8 +316,12 @@ describe('CategorySelector', () => {
       within(dialog).queryByRole('button', { name: 'Ver más categorías' }),
     ).not.toBeInTheDocument();
     expect(pageOneCalls).toBe(1);
+    const retry = within(dialog).getByRole('button', { name: 'Volver a intentar' });
+    await waitFor(() => {
+      expect(retry).toHaveFocus();
+    });
 
-    await user.click(within(dialog).getByRole('button', { name: 'Volver a intentar' }));
+    await user.click(retry);
 
     expect(await within(dialog).findByRole('radio', { name: 'Categoría 2' })).toBeInTheDocument();
     expect(

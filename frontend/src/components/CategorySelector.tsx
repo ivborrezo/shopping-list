@@ -44,6 +44,7 @@ function CategoryDialogContent({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const localOptionRef = useRef<HTMLInputElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
   const loadMoreIntentRef = useRef(false);
   const wasLoadingMoreRef = useRef(false);
   const groupName = useId();
@@ -95,13 +96,17 @@ function CategoryDialogContent({
       return;
     }
     loadMoreIntentRef.current = false;
+    if (error !== null) {
+      retryButtonRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (hasMore) {
       moreButtonRef.current?.focus({ preventScroll: true });
       return;
     }
     const options = dialogRef.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     options?.[options.length - 1]?.focus({ preventScroll: true });
-  }, [loadingMore, hasMore]);
+  }, [loadingMore, hasMore, error]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === 'Escape') {
@@ -219,6 +224,7 @@ function CategoryDialogContent({
               <p>{t('error.correlationId', { id: errorPresentation.correlationId })}</p>
             )}
             <button
+              ref={retryButtonRef}
               type="button"
               onClick={handleRetry}
               className="w-fit rounded border border-slate-300 px-3 py-1 text-slate-900"

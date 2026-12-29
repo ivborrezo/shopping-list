@@ -29,6 +29,7 @@ export function CatalogPage() {
   } = useCatalog();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const loadMoreButtonRef = useRef<HTMLButtonElement>(null);
+  const nextPageRetryRef = useRef<HTMLButtonElement>(null);
   const lastItemRef = useRef<HTMLLIElement>(null);
   const loadMoreIntentRef = useRef(false);
   const wasLoadingMoreRef = useRef(false);
@@ -49,6 +50,7 @@ export function CatalogPage() {
     }
     loadMoreIntentRef.current = false;
     if (error !== null) {
+      nextPageRetryRef.current?.focus({ preventScroll: true });
       return;
     }
     if (hasMore) {
@@ -201,6 +203,7 @@ export function CatalogPage() {
                 <p>{t('error.correlationId', { id: errorPresentation.correlationId })}</p>
               )}
               <button
+                ref={nextPageRetryRef}
                 type="button"
                 onClick={handleRetryNextPage}
                 className="w-fit rounded border border-slate-300 px-3 py-1 text-slate-900"
