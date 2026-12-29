@@ -113,6 +113,7 @@ describe('i18n', () => {
 
   it('incluye las claves de productos propios, formulario y unidades en los tres idiomas', () => {
     const keys: Array<keyof typeof es> = [
+      'common.dismissNotice',
       'shell.products.own',
       'catalog.createFromBase',
       'error.userProductNotFound',

@@ -532,6 +532,40 @@ describe('OwnProductsPage', () => {
     await expectNoAccessibilityViolations(container);
   });
 
+  it('muestra el aviso de producto no encontrado y permite cerrarlo sin recargar el listado', async () => {
+    const user = userEvent.setup();
+    const fetchMock = ownProductsFetch((url, init) => {
+      if (url.pathname === '/user-products' && init.method === 'GET') {
+        return userProductPageResponse([]);
+      }
+      return undefined;
+    });
+    const { router } = renderWithProviders({
+      initialEntries: [
+        {
+          pathname: '/productos/mis-productos',
+          state: { notice: { messageKey: 'error.userProductNotFound' } },
+        },
+      ],
+    });
+
+    const noticeText = await screen.findByText(
+      'No se ha encontrado el producto propio. Puede que se haya borrado.',
+    );
+    expect(noticeText.closest('[role="alert"]')).not.toBeNull();
+    await waitFor(() => {
+      expect(listRequests(fetchMock)).toHaveLength(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+
+    expect(
+      screen.queryByText('No se ha encontrado el producto propio. Puede que se haya borrado.'),
+    ).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/mis-productos');
+    expect(listRequests(fetchMock)).toHaveLength(1);
+  });
+
   it('abre el formulario de alta y el de edición en sus direcciones', async () => {
     const user = userEvent.setup();
     ownProductsFetch((url, init) => {

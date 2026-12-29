@@ -297,7 +297,6 @@ export function AppShell() {
   }, [closeMobileMenu]);
 
   const currentSection = sectionFromPath(location.pathname);
-  const productsView = productsViewFromPath(location.pathname);
   const ownProductsPath = isOwnProductsPath(location.pathname);
   const productFormRoute = productFormFromPath(location.pathname);
 
@@ -465,8 +464,6 @@ export function AppShell() {
                           <OwnProductsPage />
                         )}
                       </OwnProductsLayout>
-                    ) : productsView === 'own' ? (
-                      <OwnProductsPage />
                     ) : (
                       <CatalogPage />
                     )}

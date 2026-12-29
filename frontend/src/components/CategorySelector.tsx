@@ -298,10 +298,11 @@ export function CategorySelector({
   const buttonLabel = value ? `${resolvedLabel}: ${value.name}` : resolvedLabel;
 
   const hint = disabled ? disabledHint : undefined;
+  const visibleNoticeMessage = errorMessage ? null : noticeMessage;
   const describedBy = [
     hint ? hintId : null,
     errorMessage ? errorId : null,
-    noticeMessage ? noticeId : null,
+    visibleNoticeMessage ? noticeId : null,
   ]
     .filter((id): id is string => id !== null)
     .join(' ');
@@ -314,7 +315,7 @@ export function CategorySelector({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-disabled={disabled || undefined}
-        aria-invalid={errorMessage || noticeMessage ? true : undefined}
+        aria-invalid={errorMessage || visibleNoticeMessage ? true : undefined}
         aria-describedby={describedBy || undefined}
         onClick={() => {
           if (!disabled) {
@@ -330,9 +331,9 @@ export function CategorySelector({
           {hint}
         </p>
       )}
-      {noticeMessage && (
+      {visibleNoticeMessage && (
         <p id={noticeId} role="alert" className="text-sm text-red-700">
-          {noticeMessage}
+          {visibleNoticeMessage}
         </p>
       )}
       {errorMessage && (

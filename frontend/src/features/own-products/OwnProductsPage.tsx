@@ -8,9 +8,7 @@ import { useSession } from '../../app/session/useSession';
 import { CategorySelector } from '../../components/CategorySelector';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useOwnProductsContext } from './OwnProductsLayout';
-import { readOwnProductsRouteState, type OwnProductsRouteState } from './useOwnProducts';
-
-export type { OwnProductsRouteState };
+import { readOwnProductsRouteState } from './useOwnProducts';
 
 export function OwnProductsPage() {
   const { t } = useTranslation();
@@ -33,6 +31,7 @@ export function OwnProductsPage() {
   const [deletingProduct, setDeletingProduct] = useState<UserProduct | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ErrorPresentation | null>(null);
+  const [dismissedNoticeKey, setDismissedNoticeKey] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const loadMoreButtonRef = useRef<HTMLButtonElement>(null);
   const nextPageRetryRef = useRef<HTMLButtonElement>(null);
@@ -41,7 +40,7 @@ export function OwnProductsPage() {
   const wasLoadingMoreRef = useRef(false);
   const routeState = readOwnProductsRouteState(location.state);
   const createdProduct = routeState.createdProduct ?? null;
-  const notice = routeState.notice ?? null;
+  const notice = dismissedNoticeKey === location.key ? null : (routeState.notice ?? null);
 
   useEffect(() => {
     if (isUnauthenticated(error)) {
@@ -170,9 +169,16 @@ export function OwnProductsPage() {
       {notice && (
         <div
           role="alert"
-          className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="flex flex-wrap items-start justify-between gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
         >
-          {t(notice.messageKey)}
+          <p>{t(notice.messageKey)}</p>
+          <button
+            type="button"
+            onClick={() => setDismissedNoticeKey(location.key)}
+            className="rounded border border-slate-300 px-2 py-1 text-slate-900"
+          >
+            {t('common.dismissNotice')}
+          </button>
         </div>
       )}
 

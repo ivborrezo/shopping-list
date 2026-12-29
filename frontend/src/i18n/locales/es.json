@@ -21,6 +21,7 @@
   "welcome.login": "Iniciar sesión",
   "common.loading": "Cargando…",
   "common.retry": "Volver a intentar",
+  "common.dismissNotice": "Cerrar aviso",
   "lists.title": "Mis listas",
   "lists.new": "Nueva lista",
   "lists.nameLabel": "Nombre de la lista",

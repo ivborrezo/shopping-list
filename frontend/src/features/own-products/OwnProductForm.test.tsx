@@ -69,6 +69,11 @@ function requestBody(call: unknown[]): unknown {
   return typeof init.body === 'string' ? JSON.parse(init.body) : null;
 }
 
+function requestHeader(call: unknown[], name: string): string | null {
+  const init = (call[1] ?? {}) as RequestInit;
+  return new Headers(init.headers).get(name);
+}
+
 function withName(product: typeof USER_PRODUCT_MILK, name: string) {
   return { ...product, name };
 }
@@ -141,6 +146,7 @@ describe('OwnProductForm', () => {
 
     expect(screen.getByText('Escribe un nombre.')).toBeInTheDocument();
     expect(requests(fetchMock, 'POST', '/user-products')).toHaveLength(0);
+    expect(requests(fetchMock, 'GET', '/user-products')).toHaveLength(0);
     await expectNoAccessibilityViolations(container);
   });
 
@@ -519,6 +525,33 @@ describe('OwnProductForm', () => {
     ).toEqual({});
   });
 
+  it('actualiza el nombre de la categoría inicial al cambiar de idioma sin volver a pedir el producto', async () => {
+    const fetchMock = formFetch((url, init) => {
+      const method = init.method ?? 'GET';
+      if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && method === 'GET') {
+        return json(USER_PRODUCT_MILK);
+      }
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+    renderWithProviders({
+      initialEntries: [`/productos/mis-productos/${USER_PRODUCT_MILK.id}`],
+    });
+
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+    await changeLanguage('en');
+
+    expect(await screen.findByRole('button', { name: 'Category: Dairy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Category: Lácteos' })).not.toBeInTheDocument();
+    const categoryCalls = requests(fetchMock, 'GET', `/categories/${CATEGORY_DAIRY.id}`);
+    expect(categoryCalls).toHaveLength(2);
+    expect(requestHeader(categoryCalls[1]!, 'Accept-Language')).toBe('en');
+    expect(requests(fetchMock, 'GET', `/user-products/${USER_PRODUCT_MILK.id}`)).toHaveLength(1);
+  });
+
   it('muestra productForm.categoryUnavailable si la categoría cargada no existe y no deja guardar con ella', async () => {
     const user = userEvent.setup();
     const updated = { ...USER_PRODUCT_MILK, categoryId: null };
@@ -550,6 +583,11 @@ describe('OwnProductForm', () => {
     expect(
       await screen.findByText('La categoría elegida ya no existe. Elige otra.'),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'La categoría del producto ya no existe. Elige otra o deja el producto sin categoría.',
+      ),
+    ).not.toBeInTheDocument();
     expect(requests(fetchMock, 'PATCH', `/user-products/${USER_PRODUCT_MILK.id}`)).toHaveLength(0);
 
     await user.click(screen.getByRole('button', { name: 'Categoría' }));

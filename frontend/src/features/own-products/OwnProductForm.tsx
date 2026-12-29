@@ -7,6 +7,7 @@ import { getCategoryById } from '../../api/catalog';
 import { ApiError, describeError, type ErrorPresentation, type FieldError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
 import type { BaseProduct, Category, UserProduct } from '../../api/types';
+import { getCurrentLanguage } from '../../i18n';
 import {
   buildCreateUserProductRequest,
   buildUpdateUserProductRequest,
@@ -47,14 +48,15 @@ function readBaseProduct(state: unknown): BaseProduct | null {
     typeof base.id !== 'string' ||
     typeof base.name !== 'string' ||
     typeof base.defaultUnit !== 'string' ||
-    typeof base.caloriesPer !== 'string'
+    typeof base.caloriesPer !== 'string' ||
+    typeof base.categoryId !== 'string'
   ) {
     return null;
   }
   return {
     id: base.id,
     code: typeof base.code === 'string' ? base.code : '',
-    categoryId: typeof base.categoryId === 'string' ? base.categoryId : (null as unknown as string),
+    categoryId: base.categoryId,
     defaultUnit: base.defaultUnit as BaseProduct['defaultUnit'],
     calories: typeof base.calories === 'number' ? base.calories : null,
     caloriesPer: base.caloriesPer as BaseProduct['caloriesPer'],
@@ -75,7 +77,7 @@ function isAbortError(error: unknown): boolean {
   return isRecord(error) && error.name === 'AbortError';
 }
 
-export function validationKeyForServerFieldError(fieldError: FieldError): string | null {
+function validationKeyForServerFieldError(fieldError: FieldError): string | null {
   switch (fieldError.field) {
     case 'name':
       return fieldError.code === 'Size' || fieldError.code === 'Length' || fieldError.code === 'Max'
@@ -98,6 +100,7 @@ interface ReadyState {
   values: ProductFormValues;
   category: Category | null;
   categoryUnavailableId: string | null;
+  categoryLanguage: string;
   originalProduct: UserProduct | null;
   baseProduct: BaseProduct | null;
   origin: string;
@@ -114,26 +117,24 @@ function initialStateFromRoute(
   if (editId !== null) {
     return { status: 'loading' };
   }
-  if (routeBaseProduct !== null && routeBaseProduct.categoryId !== null) {
+  if (routeBaseProduct !== null) {
     return { status: 'loading' };
   }
-  const initialValues =
-    routeBaseProduct !== null
-      ? toProductFormValues(formValuesFromBaseProduct(routeBaseProduct))
-      : EMPTY_PRODUCT_FORM_VALUES;
   return {
     status: 'ready',
-    values: initialValues,
+    values: EMPTY_PRODUCT_FORM_VALUES,
     category: null,
     categoryUnavailableId: null,
+    categoryLanguage: getCurrentLanguage(),
     originalProduct: null,
-    baseProduct: routeBaseProduct,
+    baseProduct: null,
     origin,
   };
 }
 
 export function OwnProductForm({ productId }: { productId?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? i18n.language;
   const params = useParams<{ id?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -153,7 +154,7 @@ export function OwnProductForm({ productId }: { productId?: string }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    const needsLoad = editId !== null || (routeBaseProduct?.categoryId ?? null) !== null;
+    const needsLoad = editId !== null || routeBaseProduct !== null;
     if (!needsLoad) {
       return;
     }
@@ -181,6 +182,7 @@ export function OwnProductForm({ productId }: { productId?: string }) {
         }
         let category: Category | null = null;
         let categoryUnavailableId: string | null = null;
+        const categoryLanguage = getCurrentLanguage();
         if (values.categoryId !== null) {
           try {
             category = await getCategoryById(values.categoryId, { signal: controller.signal });
@@ -210,6 +212,7 @@ export function OwnProductForm({ productId }: { productId?: string }) {
             values,
             category,
             categoryUnavailableId,
+            categoryLanguage,
             originalProduct: product,
             baseProduct,
             origin,
@@ -246,6 +249,60 @@ export function OwnProductForm({ productId }: { productId?: string }) {
       controller.abort();
     };
   }, [attempt, editId, expireSession, navigate, origin, routeBaseProduct]);
+
+  useEffect(() => {
+    if (state.status !== 'ready' || state.values.categoryId === null) {
+      return;
+    }
+    if (state.categoryLanguage === language) {
+      return;
+    }
+    const categoryId = state.values.categoryId;
+    const controller = new AbortController();
+    let active = true;
+
+    const loadCategory = async () => {
+      try {
+        const category = await getCategoryById(categoryId, { signal: controller.signal });
+        if (active) {
+          setState((current) =>
+            current.status === 'ready' && current.values.categoryId === categoryId
+              ? { ...current, category, categoryUnavailableId: null, categoryLanguage: language }
+              : current,
+          );
+        }
+      } catch (categoryError) {
+        if (!active || isAbortError(categoryError)) {
+          return;
+        }
+        if (isUnauthenticated(categoryError)) {
+          expireSession();
+          return;
+        }
+        if (
+          categoryError instanceof ApiError &&
+          (categoryError.code === 'CATEGORY_NOT_FOUND' || categoryError.status === 404)
+        ) {
+          setState((current) =>
+            current.status === 'ready' && current.values.categoryId === categoryId
+              ? {
+                  ...current,
+                  category: null,
+                  categoryUnavailableId: categoryId,
+                  categoryLanguage: language,
+                }
+              : current,
+          );
+        }
+      }
+    };
+
+    void loadCategory();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [expireSession, language, state]);
 
   if (state.status === 'loading') {
     return (
@@ -364,7 +421,11 @@ function ProductFormContent({
   const caloriesPerErrorId = `${idPrefix}-calories-per-error`;
   const formErrorId = `${idPrefix}-form-error`;
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [selectedCategory, setSelectedCategory] = useState<Category | null>(initialCategory);
+  const [selectedCategoryOverride, setSelectedCategoryOverride] = useState<
+    Category | null | undefined
+  >(undefined);
+  const selectedCategory =
+    selectedCategoryOverride === undefined ? initialCategory : selectedCategoryOverride;
   const [categoryUnavailableId, setCategoryUnavailableId] = useState<string | null>(
     initialCategoryUnavailableId,
   );
@@ -623,13 +684,21 @@ function ProductFormContent({
                 localOptionLabel={t('productForm.categoryNone')}
                 errorMessage={categoryErrorKey ? t(categoryErrorKey) : null}
                 noticeMessage={
-                  categoryUnavailableId !== null && field.value === categoryUnavailableId
+                  !categoryErrorKey &&
+                  categoryUnavailableId !== null &&
+                  field.value === categoryUnavailableId
                     ? t('productForm.categoryUnavailable')
                     : null
                 }
                 onChange={(nextCategory) => {
                   field.onChange(nextCategory?.id ?? null);
-                  setSelectedCategory(nextCategory);
+                  setSelectedCategoryOverride(
+                    nextCategory !== null &&
+                      initialCategory !== null &&
+                      nextCategory.id === initialCategory.id
+                      ? undefined
+                      : nextCategory,
+                  );
                   clearErrors('categoryId');
                   if (categoryUnavailableId !== null) {
                     markCategoryUnavailable(null);
