@@ -5,6 +5,7 @@ import { isUnauthenticated } from '../../api/session';
 import type { ShoppingListSummary } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useSession } from '../../app/session/useSession';
+import { useLayout } from '../../app/layout/LayoutProvider';
 import { ListNameForm } from './ListNameForm';
 import { describeListError, useLists, type ListErrorPresentation } from './useLists';
 
@@ -13,6 +14,7 @@ type FormState = { kind: 'create' } | { kind: 'rename'; list: ShoppingListSummar
 export function ListsPage() {
   const { t } = useTranslation();
   const { expireSession } = useSession();
+  const { isDesktop, setFocusedSection } = useLayout();
   const {
     lists,
     loading,
@@ -58,6 +60,17 @@ export function ListsPage() {
       expireSession();
     }
   }, [error, expireSession]);
+
+  useEffect(() => {
+    if (!isDesktop) {
+      return;
+    }
+    setFocusedSection(formState !== null ? 'lists' : null);
+  }, [isDesktop, formState, setFocusedSection]);
+
+  useEffect(() => {
+    return () => setFocusedSection(null);
+  }, [setFocusedSection]);
 
   useEffect(() => {
     const wasOpen = previousFormStateRef.current !== null;

@@ -1,12 +1,29 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { registrationUrl, recoveryUrl } from '../api/session';
+import { ListsPage } from '../features/lists/ListsPage';
+import { CatalogPage } from '../features/catalog/CatalogPage';
+import { SessionGuard } from '../features/session/SessionGuard';
 import { useSession } from './session/useSession';
-import { useLayout } from './layout/LayoutProvider';
+import { useLayout, type Section } from './layout/LayoutProvider';
 import { useSwipeGesture } from './layout/useSwipeGesture';
+
+function sectionFromPath(pathname: string): Section | null {
+  if (pathname === '/listas' || pathname.startsWith('/listas/')) {
+    return 'lists';
+  }
+  if (pathname === '/productos' || pathname.startsWith('/productos/')) {
+    return 'products';
+  }
+  return null;
+}
+
+function sectionPath(section: Section): string {
+  return section === 'lists' ? '/listas' : '/productos/catalogo';
+}
 
 function SidebarContent() {
   const { t } = useTranslation();
@@ -141,16 +158,55 @@ function MobileMenuDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+function SectionPanel({
+  section,
+  label,
+  onClose,
+  children,
+}: {
+  section: Section;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section
+      id={`${section}-panel`}
+      aria-label={label}
+      className="flex min-w-0 flex-1 flex-col border-slate-200 p-4 [&:not(:last-child)]:border-r"
+    >
+      <div className="mb-2 flex justify-end">
+        <button
+          type="button"
+          aria-label={t('shell.panel.close', { sección: label })}
+          onClick={onClose}
+          className="rounded border border-slate-300 px-2 py-1 text-slate-900"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div className="min-w-0 flex-1">{children}</div>
+    </section>
+  );
+}
+
 export function AppShell() {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     isDesktop,
     desktopMenuCollapsed,
     mobileMenuOpen,
+    listsPanelOpen,
+    productsPanelOpen,
+    focusedSection,
     toggleDesktopMenu,
     openMobileMenu,
     closeMobileMenu,
+    openPanel,
+    closePanel,
   } = useLayout();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -168,9 +224,22 @@ export function AppShell() {
     menuButtonRef.current?.focus();
   }, [closeMobileMenu]);
 
+  const currentSection = sectionFromPath(location.pathname);
+
   const swipeHandlers = useSwipeGesture({
     enabled: !isDesktop,
-    onSwipeRight: openMobileMenu,
+    onSwipeRight: () => {
+      if (currentSection === 'products') {
+        navigate(sectionPath('lists'));
+        return;
+      }
+      openMobileMenu();
+    },
+    onSwipeLeft: () => {
+      if (currentSection === 'lists') {
+        navigate(sectionPath('products'));
+      }
+    },
   });
 
   const menuButtonLabel = isDesktop
@@ -192,6 +261,43 @@ export function AppShell() {
   };
 
   const showDesktopSidebar = isDesktop && !desktopMenuCollapsed;
+  const showDesktopPanels = isDesktop && currentSection !== null;
+  const listsVisible = focusedSection !== null ? focusedSection === 'lists' : listsPanelOpen;
+  const productsVisible =
+    focusedSection !== null ? focusedSection === 'products' : productsPanelOpen;
+
+  const handleSectionClick = (section: Section) => {
+    if (!isDesktop) {
+      if (currentSection !== section) {
+        navigate(sectionPath(section));
+      }
+      return;
+    }
+    const visible = section === 'lists' ? listsVisible : productsVisible;
+    if (!visible) {
+      openPanel(section);
+    }
+    if (currentSection !== section) {
+      navigate(sectionPath(section));
+    }
+  };
+
+  const sections: Array<{ section: Section; label: string; active: boolean }> = [
+    {
+      section: 'lists',
+      label: t('shell.section.lists'),
+      active:
+        currentSection !== null &&
+        (isDesktop ? showDesktopPanels && listsVisible : currentSection === 'lists'),
+    },
+    {
+      section: 'products',
+      label: t('shell.section.products'),
+      active:
+        currentSection !== null &&
+        (isDesktop ? showDesktopPanels && productsVisible : currentSection === 'products'),
+    },
+  ];
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -225,7 +331,23 @@ export function AppShell() {
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <span className="font-medium text-slate-700">{t('shell.section.lists')}</span>
+          <div className="flex items-center gap-4">
+            {sections.map(({ section, label, active }) => (
+              <button
+                key={section}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => handleSectionClick(section)}
+                className={
+                  active
+                    ? 'font-medium text-slate-900 underline underline-offset-4'
+                    : 'text-slate-700'
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </header>
         <main
           ref={mainRef}
@@ -234,7 +356,32 @@ export function AppShell() {
           className="app-shell-main flex-1"
           {...swipeHandlers}
         >
-          <Outlet />
+          {showDesktopPanels ? (
+            <SessionGuard>
+              <div className="flex min-h-full">
+                {listsVisible && (
+                  <SectionPanel
+                    section="lists"
+                    label={t('shell.section.lists')}
+                    onClose={() => closePanel('lists')}
+                  >
+                    <ListsPage />
+                  </SectionPanel>
+                )}
+                {productsVisible && (
+                  <SectionPanel
+                    section="products"
+                    label={t('shell.section.products')}
+                    onClose={() => closePanel('products')}
+                  >
+                    <CatalogPage />
+                  </SectionPanel>
+                )}
+              </div>
+            </SessionGuard>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
       {!isDesktop && mobileMenuOpen && <MobileMenuDialog onClose={handleCloseMobileMenu} />}

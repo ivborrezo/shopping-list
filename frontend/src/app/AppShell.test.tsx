@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '../i18n';
 import { expectNoAccessibilityViolations } from '../test/a11y';
-import { problem } from '../test/fixtures/http';
+import { json, problem } from '../test/fixtures/http';
 import {
   SESSION_USER,
   sessionOk,
@@ -13,10 +13,22 @@ import {
 import { renderWithProviders } from '../test/renderWithProviders';
 import { stubMatchMedia } from '../test/matchMedia';
 
+const DEFAULT_LAYOUT = JSON.stringify({ menu: 'expanded', panels: ['lists', 'products'] });
+const COLLAPSED_LAYOUT = JSON.stringify({ menu: 'collapsed', panels: ['lists', 'products'] });
+
+function emptyPage() {
+  return json({ content: [], page: 0, size: 20, totalElements: 0 });
+}
+
 function sessionRoutes() {
   return (url: string, init?: RequestInit) => {
-    if (url.endsWith('/session') && init?.method === 'GET') {
+    const path = new URL(url).pathname;
+    const method = init?.method ?? 'GET';
+    if (path === '/session' && method === 'GET') {
       return sessionOk();
+    }
+    if ((path === '/lists' || path === '/base-products') && method === 'GET') {
+      return emptyPage();
     }
     return new Response(null, { status: 404 });
   };
@@ -372,7 +384,7 @@ describe('AppShell', () => {
 
   it('en escritorio recuerda el menú plegado y aplica el estado por defecto ante un valor no reconocido', async () => {
     stubMatchMedia(true);
-    localStorage.setItem('shoppinglist.layout', 'collapsed');
+    localStorage.setItem('shoppinglist.layout', COLLAPSED_LAYOUT);
     const user = userEvent.setup();
     stubFetch(sessionRoutes());
 
@@ -386,14 +398,14 @@ describe('AppShell', () => {
 
     expect(await screen.findByRole('complementary', { name: 'Menú' })).toBeInTheDocument();
     await waitFor(() => {
-      expect(localStorage.getItem('shoppinglist.layout')).toBe('expanded');
+      expect(localStorage.getItem('shoppinglist.layout')).toBe(DEFAULT_LAYOUT);
     });
 
     await user.click(screen.getByRole('button', { name: 'Cerrar menú' }));
 
     expect(screen.queryByRole('complementary', { name: 'Menú' })).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(localStorage.getItem('shoppinglist.layout')).toBe('collapsed');
+      expect(localStorage.getItem('shoppinglist.layout')).toBe(COLLAPSED_LAYOUT);
     });
 
     first.unmount();
@@ -427,7 +439,7 @@ describe('AppShell', () => {
 
   it('en móvil el menú parte siempre oculto aunque haya una disposición guardada', async () => {
     stubMatchMedia(false);
-    localStorage.setItem('shoppinglist.layout', 'expanded');
+    localStorage.setItem('shoppinglist.layout', DEFAULT_LAYOUT);
     stubFetch((url, init) => {
       if (url.endsWith('/session') && init?.method === 'GET') {
         return sessionUnauthenticated();
@@ -441,5 +453,156 @@ describe('AppShell', () => {
     expect(screen.queryByRole('complementary', { name: 'Menú' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir menú' })).toBeInTheDocument();
+  });
+
+  it('en móvil muestra las dos secciones, subraya la actual y cambia de sección al pulsar y deslizar', async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+    const { router } = renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    const listsButton = screen.getByRole('button', { name: 'Listas' });
+    const productsButton = screen.getByRole('button', { name: 'Productos' });
+    expect(listsButton).toHaveAttribute('aria-current', 'page');
+    expect(listsButton).toHaveClass('underline');
+    expect(productsButton).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('heading', { name: 'Catálogo base' })).not.toBeInTheDocument();
+
+    await user.click(productsButton);
+
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/catalogo');
+    expect(productsButton).toHaveAttribute('aria-current', 'page');
+    expect(productsButton).toHaveClass('underline');
+    expect(screen.queryByRole('heading', { name: 'Mis listas' })).not.toBeInTheDocument();
+
+    const main = screen.getByRole('main');
+    fireEvent.pointerDown(main, {
+      pointerType: 'touch',
+      pointerId: 11,
+      clientX: 60,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerMove(main, { pointerId: 11, clientX: 200, clientY: 85 });
+    fireEvent.pointerUp(main, { pointerId: 11, clientX: 200, clientY: 85 });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/listas');
+
+    fireEvent.pointerDown(main, {
+      pointerType: 'touch',
+      pointerId: 12,
+      clientX: 200,
+      clientY: 80,
+      isPrimary: true,
+    });
+    fireEvent.pointerMove(main, { pointerId: 12, clientX: 60, clientY: 85 });
+    fireEvent.pointerUp(main, { pointerId: 12, clientX: 60, clientY: 85 });
+
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/catalogo');
+  });
+
+  it('en escritorio muestra los dos paneles, los cierra y siempre deja al menos uno abierto', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Listas' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Productos' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar panel de Productos' }));
+
+    expect(screen.queryByRole('region', { name: 'Productos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Productos' })).not.toHaveAttribute('aria-current');
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('shoppinglist.layout') ?? 'null')).toEqual({
+        menu: 'expanded',
+        panels: ['lists'],
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar panel de Listas' }));
+
+    expect(screen.queryByRole('region', { name: 'Listas' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('shoppinglist.layout') ?? 'null')).toEqual({
+        menu: 'expanded',
+        panels: ['products'],
+      });
+    });
+  });
+
+  it('en escritorio abre el panel cerrado al pulsar su sección en la barra superior', async () => {
+    stubMatchMedia(true);
+    localStorage.setItem(
+      'shoppinglist.layout',
+      JSON.stringify({ menu: 'expanded', panels: ['lists'] }),
+    );
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+    const { router } = renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Productos' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Productos' }));
+
+    expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/productos/catalogo');
+  });
+
+  it('en escritorio oculta el otro panel al abrir un formulario de lista y lo restaura al cerrarlo', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    stubFetch(sessionRoutes());
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Productos' })).toBeInTheDocument();
+    const newListButton = await screen.findByRole('button', { name: 'Nueva lista' });
+
+    await user.click(newListButton);
+
+    expect(await screen.findByRole('form', { name: 'Nueva lista' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Productos' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('shoppinglist.layout') ?? 'null')).toEqual({
+      menu: 'expanded',
+      panels: ['lists', 'products'],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+  });
+
+  it('en escritorio los paneles y la barra superior son accesibles', async () => {
+    stubMatchMedia(true);
+    stubFetch(sessionRoutes());
+
+    const { container } = renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+
+    await expectNoAccessibilityViolations(container);
   });
 });

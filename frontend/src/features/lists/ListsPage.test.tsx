@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '../../i18n';
 import { expectNoAccessibilityViolations } from '../../test/a11y';
 import { json, problem } from '../../test/fixtures/http';
+import { baseProductPageResponse } from '../../test/fixtures/catalog';
 import { listPageResponse, LIST_1, LIST_2, LIST_3 } from '../../test/fixtures/lists';
 import { sessionOk, stubFetch } from '../../test/fixtures/session';
 import { renderWithProviders } from '../../test/renderWithProviders';
@@ -14,8 +15,12 @@ function listsFetch(handler: Handler) {
   return stubFetch((rawUrl, init) => {
     const url = new URL(rawUrl);
     const requestInit = init ?? {};
-    if (url.pathname === '/session' && (requestInit.method ?? 'GET') === 'GET') {
+    const method = requestInit.method ?? 'GET';
+    if (url.pathname === '/session' && method === 'GET') {
       return sessionOk();
+    }
+    if (url.pathname === '/base-products' && method === 'GET') {
+      return baseProductPageResponse([]);
     }
     return handler(url, requestInit);
   });
