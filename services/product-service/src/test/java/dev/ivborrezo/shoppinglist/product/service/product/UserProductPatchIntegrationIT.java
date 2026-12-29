@@ -2,8 +2,10 @@ package dev.ivborrezo.shoppinglist.product.service.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.ivborrezo.shoppinglist.product.service.category.repository.CategoryRepository;
 import dev.ivborrezo.shoppinglist.product.service.common.CaloriesPerEnum;
 import dev.ivborrezo.shoppinglist.product.service.common.UnitEnum;
 import dev.ivborrezo.shoppinglist.product.service.product.dto.UserProductResponse;
@@ -24,6 +26,7 @@ import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -33,9 +36,12 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Test de integración del endpoint {@code PATCH /user-products/{id}}.
  *
- * <p>Verifica la edición parcial de un producto de usuario: actualización de campos con propietario
- * coincidente, rechazo con propietario no coincidente, inmutabilidad de {@code basedOnBaseId} y
- * {@code 404} para productos inexistentes.
+ * <p>Verifica la edición parcial de un producto de usuario: cada campo presente se actualiza, un
+ * campo ausente no se toca, {@code null} vacía los campos anulables ({@code description}, {@code
+ * categoryId} y {@code calories}) y se rechaza en los no anulables ({@code name}, {@code
+ * defaultUnit} y {@code caloriesPer}); la descripción vacía equivale a {@code null}, el propietario
+ * puede editar productos inactivos, {@code basedOnBaseId} es inmutable y se respetan los errores
+ * {@code 403} y {@code 404}.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 @AutoConfigureMockMvc
@@ -60,18 +66,22 @@ class UserProductPatchIntegrationIT {
 
   private final BaseProductRepository baseProductRepository;
 
+  private final CategoryRepository categoryRepository;
+
   UserProductPatchIntegrationIT(
       MockMvc mockMvc,
       ObjectMapper objectMapper,
       TestEntityManager entityManager,
-      BaseProductRepository baseProductRepository) {
+      BaseProductRepository baseProductRepository,
+      CategoryRepository categoryRepository) {
     this.mockMvc = mockMvc;
     this.objectMapper = objectMapper;
     this.entityManager = entityManager;
     this.baseProductRepository = baseProductRepository;
+    this.categoryRepository = categoryRepository;
   }
 
-  /** Actualiza los campos no nulos del body y devuelve el DTO con los nuevos valores. */
+  /** Actualiza los campos presentes del body y devuelve el DTO con los nuevos valores. */
   @Test
   void patchUserProduct_withMatchingOwner_updatesFields() throws Exception {
     UserProduct product = buildProduct(OWNER_ID, "Original", null);
@@ -85,19 +95,7 @@ class UserProductPatchIntegrationIT {
         }
         """;
 
-    MvcResult result =
-        mockMvc
-            .perform(
-                patch("/user-products/" + product.getPublicId())
-                    .with(TestAuth.user1())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body))
-            .andExpect(status().isOk())
-            .andReturn();
-
-    UserProductResponse updated =
-        objectMapper.readValue(
-            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+    UserProductResponse updated = patchOk(product, body);
 
     assertThat(updated.id()).isEqualTo(product.getPublicId());
     assertThat(updated.ownerId()).isEqualTo(OWNER_ID);
@@ -106,10 +104,7 @@ class UserProductPatchIntegrationIT {
     assertThat(updated.isActive()).isTrue();
   }
 
-  /**
-   * Rechaza con 403 la actualización cuando el propietario del body no coincide con el del
-   * producto.
-   */
+  /** Rechaza con 403 OWNER_MISMATCH cuando el propietario del token no coincide. */
   @Test
   void patchUserProduct_withMismatchedOwner_returns403() throws Exception {
     UserProduct product = buildProduct(OWNER_ID, "Original", null);
@@ -128,7 +123,8 @@ class UserProductPatchIntegrationIT {
                 .with(TestAuth.user2())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("OWNER_MISMATCH"));
   }
 
   /** Ignora en silencio el campo inmutable {@code basedOnBaseId} enviado en el body. */
@@ -147,25 +143,13 @@ class UserProductPatchIntegrationIT {
         """
             .formatted(baseProductPublicId(2L));
 
-    MvcResult result =
-        mockMvc
-            .perform(
-                patch("/user-products/" + product.getPublicId())
-                    .with(TestAuth.user1())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body))
-            .andExpect(status().isOk())
-            .andReturn();
-
-    UserProductResponse updated =
-        objectMapper.readValue(
-            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+    UserProductResponse updated = patchOk(product, body);
 
     assertThat(updated.name()).isEqualTo("Renombrado");
     assertThat(updated.basedOnBaseId()).isEqualTo(baseProductPublicId(1L));
   }
 
-  /** Devuelve 404 cuando el identificador de producto de usuario no existe. */
+  /** Devuelve 404 USER_PRODUCT_NOT_FOUND cuando el identificador de producto no existe. */
   @Test
   void patchUserProduct_nonexistentId_returns404() throws Exception {
     String body =
@@ -181,7 +165,320 @@ class UserProductPatchIntegrationIT {
                 .with(TestAuth.user1())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("USER_PRODUCT_NOT_FOUND"));
+  }
+
+  /** Mantiene la descripción cuando el campo está ausente del body. */
+  @Test
+  void patchUserProduct_withDescriptionAbsent_keepsDescription() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": "Renombrado"
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.description()).isEqualTo("Descripción de prueba");
+  }
+
+  /** Vacía la descripción cuando el campo llega con {@code null}. */
+  @Test
+  void patchUserProduct_withDescriptionNull_clearsDescription() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "description": null
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.description()).isNull();
+  }
+
+  /** Actualiza la descripción cuando el campo llega con valor. */
+  @Test
+  void patchUserProduct_withDescriptionValue_updatesDescription() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "description": "Nueva descripción"
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.description()).isEqualTo("Nueva descripción");
+  }
+
+  /** Vacía la descripción cuando el campo llega con cadena vacía. */
+  @Test
+  void patchUserProduct_withEmptyDescription_clearsDescription() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "description": ""
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.description()).isNull();
+  }
+
+  /** Mantiene la categoría cuando el campo está ausente del body. */
+  @Test
+  void patchUserProduct_withCategoryIdAbsent_keepsCategory() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": "Renombrado"
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.categoryId()).isEqualTo(categoryPublicId(1L));
+  }
+
+  /** Quita la categoría cuando el campo llega con {@code null}. */
+  @Test
+  void patchUserProduct_withCategoryIdNull_clearsCategory() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "categoryId": null
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.categoryId()).isNull();
+  }
+
+  /** Actualiza la categoría cuando el campo llega con un identificador válido. */
+  @Test
+  void patchUserProduct_withCategoryIdValue_updatesCategory() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "categoryId": "%s"
+        }
+        """
+            .formatted(categoryPublicId(2L));
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.categoryId()).isEqualTo(categoryPublicId(2L));
+  }
+
+  /** Mantiene las calorías cuando el campo está ausente del body. */
+  @Test
+  void patchUserProduct_withCaloriesAbsent_keepsCalories() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": "Renombrado"
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.calories()).isEqualTo(150);
+  }
+
+  /** Vacía las calorías cuando el campo llega con {@code null}. */
+  @Test
+  void patchUserProduct_withCaloriesNull_clearsCalories() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "calories": null
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.calories()).isNull();
+  }
+
+  /** Actualiza las calorías cuando el campo llega con valor. */
+  @Test
+  void patchUserProduct_withCaloriesValue_updatesCalories() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "calories": 250
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.calories()).isEqualTo(250);
+  }
+
+  /** Rechaza con 400 VALIDATION_FAILED cuando el nombre llega con {@code null}. */
+  @Test
+  void patchUserProduct_withNullName_returns400ValidationFailed() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": null
+        }
+        """;
+
+    patchAsUser1(product, body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+  }
+
+  /** Rechaza con 400 VALIDATION_FAILED cuando la unidad por defecto llega con {@code null}. */
+  @Test
+  void patchUserProduct_withNullDefaultUnit_returns400ValidationFailed() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "defaultUnit": null
+        }
+        """;
+
+    patchAsUser1(product, body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+  }
+
+  /** Rechaza con 400 VALIDATION_FAILED cuando la unidad de calorías llega con {@code null}. */
+  @Test
+  void patchUserProduct_withNullCaloriesPer_returns400ValidationFailed() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "caloriesPer": null
+        }
+        """;
+
+    patchAsUser1(product, body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+  }
+
+  /** Aplica un nombre vacío cuando el campo llega con cadena vacía. */
+  @Test
+  void patchUserProduct_withEmptyName_updatesNameToEmpty() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": ""
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.name()).isEmpty();
+  }
+
+  /** Permite al propietario editar un producto inactivo y reactivarlo. */
+  @Test
+  void patchUserProduct_inactiveOwnedProduct_updatesAndReactivates() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    product.setIsActive(false);
+    persist(product);
+
+    String body =
+        """
+        {
+          "name": "Reactivado",
+          "isActive": true
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.name()).isEqualTo("Reactivado");
+    assertThat(updated.isActive()).isTrue();
+  }
+
+  /** Actualiza los booleanos presentes y no toca los que llegan con {@code null}. */
+  @Test
+  void patchUserProduct_withShareFlagsAndNulls_updatesPresentAndKeepsNulls() throws Exception {
+    UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    persist(product);
+
+    String body =
+        """
+        {
+          "shareWithListMembers": true,
+          "shareWithFriends": null,
+          "isActive": null
+        }
+        """;
+
+    UserProductResponse updated = patchOk(product, body);
+
+    assertThat(updated.shareWithListMembers()).isTrue();
+    assertThat(updated.shareWithFriends()).isFalse();
+    assertThat(updated.isActive()).isTrue();
+  }
+
+  /** Ejecuta el PATCH como usuario 1 y devuelve las acciones de la respuesta. */
+  private ResultActions patchAsUser1(UserProduct product, String body) throws Exception {
+    return mockMvc.perform(
+        patch("/user-products/" + product.getPublicId())
+            .with(TestAuth.user1())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  /** Ejecuta el PATCH como usuario 1 y deserializa la respuesta cuando es 200. */
+  private UserProductResponse patchOk(UserProduct product, String body) throws Exception {
+    MvcResult result = patchAsUser1(product, body).andExpect(status().isOk()).andReturn();
+    return objectMapper.readValue(
+        result.getResponse().getContentAsByteArray(), UserProductResponse.class);
   }
 
   /**
@@ -226,5 +523,15 @@ class UserProductPatchIntegrationIT {
    */
   private UUID baseProductPublicId(Long id) {
     return baseProductRepository.findById(id).orElseThrow().getPublicId();
+  }
+
+  /**
+   * Resuelve el identificador público de la categoría con el identificador interno indicado.
+   *
+   * @param id identificador interno de la categoría del seed
+   * @return identificador público de la categoría
+   */
+  private UUID categoryPublicId(Long id) {
+    return categoryRepository.findById(id).orElseThrow().getPublicId();
   }
 }
