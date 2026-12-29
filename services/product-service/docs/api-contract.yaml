@@ -456,7 +456,6 @@ paths:
         responde `403 OWNER_MISMATCH`. El propietario puede editar también sus
         productos inactivos, por ejemplo para reactivarlos.
 
-
         Los campos se interpretan por su presencia en el body: un campo ausente
         no se toca; un campo con `null` se vacía únicamente si es anulable
         (`description`, `categoryId` y `calories`); un campo con valor se

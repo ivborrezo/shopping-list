@@ -447,6 +447,8 @@ class UserProductPatchIntegrationIT {
   @Test
   void patchUserProduct_withShareFlagsAndNulls_updatesPresentAndKeepsNulls() throws Exception {
     UserProduct product = buildProduct(OWNER_ID, "Original", 150);
+    product.setShareWithFriends(true);
+    product.setIsActive(false);
     persist(product);
 
     String body =
@@ -461,8 +463,8 @@ class UserProductPatchIntegrationIT {
     UserProductResponse updated = patchOk(product, body);
 
     assertThat(updated.shareWithListMembers()).isTrue();
-    assertThat(updated.shareWithFriends()).isFalse();
-    assertThat(updated.isActive()).isTrue();
+    assertThat(updated.shareWithFriends()).isTrue();
+    assertThat(updated.isActive()).isFalse();
   }
 
   /** Ejecuta el PATCH como usuario 1 y devuelve las acciones de la respuesta. */
