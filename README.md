@@ -130,9 +130,10 @@ shopping-list/
 ```
 
 El borde y los dos servicios de dominio ya son operacionalmente
-independientes: build Maven vía wrapper, `Dockerfile` multi-stage y pipeline
-de CI propio. Los servicios usan Testcontainers para sus tests de integración;
-el gateway simula los destinos con WireMock.
+independientes: build Maven vía wrapper en el host, `Dockerfile` multi-stage
+con el Maven de la imagen base y pipeline de CI propio. Los servicios usan
+Testcontainers para sus tests de integración; el gateway simula los destinos
+con WireMock.
 
 ---
 

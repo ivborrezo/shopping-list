@@ -475,3 +475,26 @@ que el nombre determina la fase de ejecución sin configuración adicional.
 Esta resolución supera únicamente la parte "fuera de alcance" de la Decisión 8.
 El resto de decisiones del ADR siguen vigentes; el cuerpo de la decisión se
 conserva sin reescribir como registro del estado en que se redactó.
+
+## Nota aditiva — etapa de build con la imagen de Maven
+
+Los `Dockerfile` de los servicios Java construyen su etapa `builder` sobre
+`maven:3.9.16-eclipse-temurin-21`, imagen que ya incluye Maven. El build del
+contenedor ejecuta `mvn clean package -DskipTests` sin copiar `.mvn` ni
+`mvnw` a la imagen, y el cache mount de BuildKit apunta solo a
+`/root/.m2/repository` (`--mount=type=cache,target=/root/.m2/repository`).
+El wrapper Maven sigue en el repositorio y sigue siendo el camino de ejecución
+en el host, en los workflows de CI y en el hook de pre-commit.
+
+El cambio responde a un fallo observado con los builds en paralelo que lanza
+Compose: los `Dockerfile` compartían el cache mount sin `id` en `/root/.m2` y
+la extracción simultánea del wrapper a esa misma ruta fallaba con
+`bin/mvn: not found`. Partir de una imagen que ya trae Maven y acotar la caché
+al repositorio de dependencias elimina esa colisión sin renunciar a la caché
+entre builds.
+
+Esta nota no reabre ninguna decisión aceptada de este ADR. La Decisión 7
+mantiene la estrategia de caching Maven + BuildKit `type=gha,mode=max`; el
+cambio afecta solo a la imagen de la etapa de build y al target del cache
+mount, que queda afinado respecto a `/root/.m2` descrito en el contexto
+original.
