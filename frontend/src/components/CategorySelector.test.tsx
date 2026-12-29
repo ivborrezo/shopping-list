@@ -7,8 +7,15 @@ import i18n, { changeLanguage } from '../i18n';
 import type { Category } from '../api/types';
 import { expectNoAccessibilityViolations } from '../test/a11y';
 import { CATEGORY_DAIRY, categoryPageResponse, makeCategory } from '../test/fixtures/catalog';
-import { problem } from '../test/fixtures/http';
-import { stubFetch } from '../test/fixtures/session';
+import {
+  internalErrorProblem,
+  networkError,
+  problem,
+  rateLimitProblem,
+  serviceUnavailableProblem,
+} from '../test/fixtures/http';
+import { SESSION_USER, stubFetch } from '../test/fixtures/session';
+import { SessionContext, type SessionContextValue } from '../app/session/SessionProvider';
 import { CategorySelector } from './CategorySelector';
 
 interface HarnessProps {
@@ -227,14 +234,14 @@ describe('CategorySelector', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('muestra el error de la primera página con reintento manual y sin reintento automático', async () => {
+  it('muestra el error de la primera página por código con reintento manual y sin reintento automático', async () => {
     const user = userEvent.setup();
     let calls = 0;
     let resolveRetry: ((response: Response) => void) | undefined;
     stubFetch(() => {
       calls += 1;
       if (calls === 1) {
-        return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+        return serviceUnavailableProblem();
       }
       return new Promise<Response>((resolve) => {
         resolveRetry = resolve;
@@ -246,23 +253,31 @@ describe('CategorySelector', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
 
     expect(
-      await within(dialog).findByText('No se han podido cargar más categorías.'),
+      await within(dialog).findByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('No se han podido cargar más categorías.'),
+    ).not.toBeInTheDocument();
     expect(calls).toBe(1);
     const retry = within(dialog).getByRole('button', { name: 'Volver a intentar' });
     await user.click(retry);
     expect(calls).toBe(2);
-    expect(within(dialog).getByRole('radio', { name: 'Todas las categorías' })).toBeInTheDocument();
+    const localOption = within(dialog).getByRole('radio', { name: 'Todas las categorías' });
+    expect(localOption).toHaveFocus();
 
     resolveRetry?.(categoryPageResponse([CATEGORY_DAIRY]));
 
     expect(await within(dialog).findByRole('radio', { name: 'Lácteos' })).toBeInTheDocument();
     expect(
-      within(dialog).queryByText('No se han podido cargar más categorías.'),
+      within(dialog).queryByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
     ).not.toBeInTheDocument();
   });
 
-  it('muestra el error de una página siguiente y conserva las categorías ya cargadas', async () => {
+  it('muestra el error de una página siguiente con correlación, conserva las categorías y deja una sola acción', async () => {
     const user = userEvent.setup();
     let pageOneCalls = 0;
     stubFetch((url) => {
@@ -273,7 +288,7 @@ describe('CategorySelector', () => {
       if (page === 1) {
         pageOneCalls += 1;
         if (pageOneCalls === 1) {
-          return problem({ status: 500, code: 'INTERNAL_ERROR' });
+          return internalErrorProblem('correlacion-categorias');
         }
         return categoryPageResponse([makeCategory(2)], { page: 1, totalElements: 21 });
       }
@@ -287,15 +302,113 @@ describe('CategorySelector', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Ver más categorías' }));
 
     expect(
-      await within(dialog).findByText('No se han podido cargar más categorías.'),
+      await within(dialog).findByText(
+        'Ha ocurrido un error inesperado. Vuelve a intentarlo más tarde.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Identificador del error: correlacion-categorias'),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('radio', { name: 'Lácteos' })).toBeEnabled();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Ver más categorías' }),
+    ).not.toBeInTheDocument();
     expect(pageOneCalls).toBe(1);
 
     await user.click(within(dialog).getByRole('button', { name: 'Volver a intentar' }));
 
     expect(await within(dialog).findByRole('radio', { name: 'Categoría 2' })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('Ha ocurrido un error inesperado. Vuelve a intentarlo más tarde.'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('Identificador del error: correlacion-categorias'),
+    ).not.toBeInTheDocument();
     expect(pageOneCalls).toBe(2);
+  });
+
+  it.each([
+    [
+      'límite de peticiones',
+      () => rateLimitProblem(),
+      'Has hecho demasiadas peticiones en poco tiempo. Espera un momento y vuelve a intentarlo.',
+    ],
+    [
+      'error de red',
+      () => networkError(),
+      'No se ha podido contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
+    ],
+  ])('muestra el aviso de %s al cargar categorías', async (_name, makeResponse, expectedText) => {
+    const user = userEvent.setup();
+    stubFetch(() => makeResponse());
+
+    renderSelector();
+    await user.click(screen.getByRole('button', { name: 'Categoría' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+
+    expect(await within(dialog).findByText(expectedText)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('No se han podido cargar más categorías.'),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+  });
+
+  it('un 401 al cargar categorías avisa de la sesión caducada', async () => {
+    const user = userEvent.setup();
+    const expireSession = vi.fn();
+    const sessionValue: SessionContextValue = {
+      status: 'authenticated',
+      user: SESSION_USER,
+      logoutError: false,
+      logoutPending: false,
+      allowReturnTo: true,
+      retrySessionCheck: vi.fn(),
+      logout: vi.fn(async () => undefined),
+      expireSession,
+    };
+    stubFetch(() => problem({ status: 401, code: 'UNAUTHENTICATED' }));
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SessionContext.Provider value={sessionValue}>
+          <Harness />
+        </SessionContext.Provider>
+      </I18nextProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Categoría' }));
+
+    await waitFor(() => {
+      expect(expireSession).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('permite seleccionar una categoría ya cargada mientras se carga la página siguiente', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    stubFetch((url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      if (page === 0) {
+        return categoryPageResponse(TWENTY_FIVE.slice(0, 20), {
+          page: 0,
+          size: 20,
+          totalElements: 45,
+        });
+      }
+      return new Promise<Response>(() => {});
+    });
+
+    renderSelector({ onSelect });
+    await user.click(screen.getByRole('button', { name: 'Categoría' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    const firstCategory = await within(dialog).findByRole('radio', { name: 'Categoría 1' });
+    await user.click(within(dialog).getByRole('button', { name: 'Ver más categorías' }));
+    expect(within(dialog).getByText('Cargando categorías…')).toBeInTheDocument();
+
+    await user.click(firstCategory);
+
+    expect(onSelect).toHaveBeenCalledWith(TWENTY_FIVE[0]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Categoría: Categoría 1' })).toBeInTheDocument();
   });
 
   it('deshabilitado sigue recibiendo foco y muestra su ayuda sin abrir el diálogo', async () => {

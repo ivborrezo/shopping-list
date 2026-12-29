@@ -12,7 +12,13 @@ import {
   categoryPageResponse,
   makeBaseProduct,
 } from '../../test/fixtures/catalog';
-import { problem } from '../../test/fixtures/http';
+import {
+  internalErrorProblem,
+  networkError,
+  problem,
+  rateLimitProblem,
+  serviceUnavailableProblem,
+} from '../../test/fixtures/http';
 import { listPageResponse } from '../../test/fixtures/lists';
 import { sessionOk, stubFetch } from '../../test/fixtures/session';
 import { renderWithProviders } from '../../test/renderWithProviders';
@@ -107,14 +113,14 @@ describe('CatalogPage', () => {
     expect(await screen.findByText('No hay resultados')).toBeInTheDocument();
   });
 
-  it('muestra el error de carga con reintento manual y sin peticiones automáticas', async () => {
+  it('muestra el error de carga por código con reintento manual y sin peticiones automáticas', async () => {
     const user = userEvent.setup();
     let calls = 0;
     catalogFetch((url) => {
       if (url.pathname === '/base-products') {
         calls += 1;
         if (calls === 1) {
-          return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+          return serviceUnavailableProblem();
         }
         return baseProductPageResponse([BASE_PRODUCT_MILK]);
       }
@@ -123,14 +129,102 @@ describe('CatalogPage', () => {
 
     renderWithProviders({ initialEntries: ['/productos/catalogo'] });
 
-    expect(await screen.findByText('No se han podido cargar los resultados.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
     expect(calls).toBe(1);
     const retry = screen.getByRole('button', { name: 'Volver a intentar' });
     await user.click(retry);
 
     expect(await screen.findByText(BASE_PRODUCT_MILK.name)).toBeInTheDocument();
     expect(calls).toBe(2);
+    expect(
+      screen.queryByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it('muestra el aviso de límite de peticiones al cargar productos', async () => {
+    catalogFetch((url) => {
+      if (url.pathname === '/base-products') {
+        return rateLimitProblem();
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+
+    expect(
+      await screen.findByText(
+        'Has hecho demasiadas peticiones en poco tiempo. Espera un momento y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+  });
+
+  it('muestra el aviso de error de red al cargar productos sin correlación', async () => {
+    catalogFetch((url) => {
+      if (url.pathname === '/base-products') {
+        return networkError();
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+
+    expect(
+      await screen.findByText(
+        'No se ha podido contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volver a intentar' })).toBeInTheDocument();
+  });
+
+  it('muestra el error genérico de un 500 con su identificador de correlación', async () => {
+    catalogFetch((url) => {
+      if (url.pathname === '/base-products') {
+        return internalErrorProblem('correlacion-productos');
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+
+    expect(
+      await screen.findByText('Ha ocurrido un error inesperado. Vuelve a intentarlo más tarde.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Identificador del error: correlacion-productos')).toBeInTheDocument();
+    expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
+  });
+
+  it('un 401 al cargar la página siguiente de productos muestra la sesión caducada', async () => {
+    const user = userEvent.setup();
+    const page0 = Array.from({ length: 20 }, (_, index) => makeBaseProduct(index + 1));
+    catalogFetch((url) => {
+      if (url.pathname === '/base-products') {
+        const page = Number(url.searchParams.get('page'));
+        if (page === 0) {
+          return baseProductPageResponse(page0, { page: 0, size: 20, totalElements: 30 });
+        }
+        return problem({ status: 401, code: 'UNAUTHENTICATED' });
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+    expect(await screen.findByText('Producto 1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cargar más resultados' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tu sesión ha caducado' }),
+    ).toBeInTheDocument();
   });
 
   it('carga la página siguiente, la añade a lo visible y mantiene el foco', async () => {
@@ -201,7 +295,7 @@ describe('CatalogPage', () => {
     expect(stillMore).toHaveFocus();
   });
 
-  it('muestra el error de la página siguiente junto al botón y permite reintentar', async () => {
+  it('muestra el error de la página siguiente junto al botón, deja una sola acción y permite reintentar', async () => {
     const user = userEvent.setup();
     const page0 = Array.from({ length: 20 }, (_, index) => makeBaseProduct(index + 1));
     const page1 = Array.from({ length: 10 }, (_, index) => makeBaseProduct(index + 21));
@@ -215,7 +309,7 @@ describe('CatalogPage', () => {
         if (page === 1) {
           pageOneCalls += 1;
           if (pageOneCalls === 1) {
-            return problem({ status: 500, code: 'INTERNAL_ERROR' });
+            return serviceUnavailableProblem();
           }
           return baseProductPageResponse(page1, { page: 1, size: 20, totalElements: 30 });
         }
@@ -227,15 +321,24 @@ describe('CatalogPage', () => {
     expect(await screen.findByText('Producto 1')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cargar más resultados' }));
 
-    expect(await screen.findByText('No se han podido cargar los resultados.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('Producto 1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
     expect(pageOneCalls).toBe(1);
 
     await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
 
     expect(await screen.findByText('Producto 21')).toBeInTheDocument();
     expect(pageOneCalls).toBe(2);
-    expect(screen.queryByText('No se han podido cargar los resultados.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it('envía la búsqueda solo al pulsar Buscar, no vacía, y limpia con su botón', async () => {
@@ -397,7 +500,7 @@ describe('CatalogPage', () => {
     expect(screen.getByText('Leche filtrada')).toBeInTheDocument();
   });
 
-  it('muestra el error de categorías junto al selector con reintento manual', async () => {
+  it('muestra el error de categorías por código junto al selector con reintento manual', async () => {
     const user = userEvent.setup();
     let categoryCalls = 0;
     catalogFetch((url) => {
@@ -407,7 +510,7 @@ describe('CatalogPage', () => {
       if (url.pathname === '/categories') {
         categoryCalls += 1;
         if (categoryCalls === 1) {
-          return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+          return serviceUnavailableProblem();
         }
         return categoryPageResponse([CATEGORY_DAIRY, CATEGORY_BAKERY]);
       }
@@ -420,8 +523,13 @@ describe('CatalogPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
 
     expect(
-      await within(dialog).findByText('No se han podido cargar más categorías.'),
+      await within(dialog).findByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('No se han podido cargar más categorías.'),
+    ).not.toBeInTheDocument();
     expect(categoryCalls).toBe(1);
     expect(screen.getByText(BASE_PRODUCT_MILK.name)).toBeInTheDocument();
 

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState } from 'rea
 import type { KeyboardEvent, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCategories } from '../api/catalog';
+import { describeError } from '../api/errors';
 import { isUnauthenticated } from '../api/session';
 import type { Category } from '../api/types';
 import { usePagedList } from '../api/usePagedList';
@@ -147,11 +148,17 @@ function CategoryDialogContent({
   const handleRetry = () => {
     if (items.length === 0) {
       reload();
+      localOptionRef.current?.focus({ preventScroll: true });
       return;
     }
     loadMoreIntentRef.current = true;
     loadNextPage();
   };
+
+  const errorPresentation =
+    error !== null && !isUnauthenticated(error)
+      ? describeError(error, 'filter.categoryError')
+      : null;
 
   return (
     <dialog
@@ -205,9 +212,12 @@ function CategoryDialogContent({
             {t('filter.categoryLoading')}
           </p>
         )}
-        {error !== null && !loading && !isUnauthenticated(error) && (
+        {errorPresentation !== null && !loading && (
           <div role="alert" className="flex flex-col gap-2 text-sm text-red-700">
-            <p>{t('filter.categoryError')}</p>
+            <p>{t(errorPresentation.messageKey)}</p>
+            {errorPresentation.correlationId && (
+              <p>{t('error.correlationId', { id: errorPresentation.correlationId })}</p>
+            )}
             <button
               type="button"
               onClick={handleRetry}
@@ -217,7 +227,7 @@ function CategoryDialogContent({
             </button>
           </div>
         )}
-        {hasMore && !loading && (
+        {hasMore && !loading && error === null && (
           <button
             ref={moreButtonRef}
             type="button"

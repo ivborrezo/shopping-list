@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { describeError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
 import { CategorySelector } from '../../components/CategorySelector';
 import { useSession } from '../../app/session/useSession';
@@ -60,6 +61,8 @@ export function CatalogPage() {
   if (isUnauthenticated(error)) {
     return null;
   }
+
+  const errorPresentation = error !== null ? describeError(error, 'filter.loadError') : null;
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -154,9 +157,12 @@ export function CatalogPage() {
         <p role="status" aria-live="polite" className="text-slate-700">
           {t('catalog.loading')}
         </p>
-      ) : pageError ? (
+      ) : pageError && errorPresentation ? (
         <div role="alert" className="flex flex-col gap-2 text-red-700">
-          <p>{t('filter.loadError')}</p>
+          <p>{t(errorPresentation.messageKey)}</p>
+          {errorPresentation.correlationId && (
+            <p>{t('error.correlationId', { id: errorPresentation.correlationId })}</p>
+          )}
           <button
             type="button"
             onClick={handleRetryInitial}
@@ -188,9 +194,12 @@ export function CatalogPage() {
               </li>
             ))}
           </ul>
-          {nextPageError && (
+          {nextPageError && errorPresentation && (
             <div role="alert" className="flex flex-col gap-2 text-sm text-red-700">
-              <p>{t('filter.loadError')}</p>
+              <p>{t(errorPresentation.messageKey)}</p>
+              {errorPresentation.correlationId && (
+                <p>{t('error.correlationId', { id: errorPresentation.correlationId })}</p>
+              )}
               <button
                 type="button"
                 onClick={handleRetryNextPage}
@@ -200,7 +209,7 @@ export function CatalogPage() {
               </button>
             </div>
           )}
-          {hasMore && (
+          {hasMore && error === null && (
             <button
               ref={loadMoreButtonRef}
               type="button"
