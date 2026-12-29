@@ -85,3 +85,50 @@ export interface BaseProductPage {
   size: number;
   totalElements: number;
 }
+
+export interface UserProduct {
+  id: string;
+  ownerId: string;
+  name: string;
+  description: string | null;
+  categoryId: string | null;
+  basedOnBaseId: string | null;
+  defaultUnit: ProductUnit;
+  calories: number | null;
+  caloriesPer: CaloriesPer;
+  shareWithListMembers: boolean;
+  shareWithFriends: boolean;
+  isActive: boolean;
+}
+
+export interface UserProductPage {
+  content: UserProduct[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface CreateUserProductRequest {
+  name?: string;
+  description?: string | null;
+  categoryId?: string | null;
+  basedOnBaseId?: string | null;
+  defaultUnit?: ProductUnit;
+  calories?: number | null;
+  caloriesPer?: CaloriesPer;
+  shareWithListMembers?: boolean;
+  shareWithFriends?: boolean;
+}
+
+export interface UpdateUserProductRequest {
+  name?: string;
+  description?: string | null;
+  categoryId?: string | null;
+  basedOnBaseId?: string | null;
+  defaultUnit?: ProductUnit;
+  calories?: number | null;
+  caloriesPer?: CaloriesPer;
+  shareWithListMembers?: boolean;
+  shareWithFriends?: boolean;
+  isActive?: boolean;
+}

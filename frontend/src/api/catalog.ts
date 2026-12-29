@@ -1,5 +1,5 @@
-import { httpClient } from './httpClient';
-import type { BaseProductPage, CategoryPage } from './types';
+import { httpClient, type RequestOptions } from './httpClient';
+import type { BaseProductPage, Category, CategoryPage } from './types';
 import type { FetchPageParams } from './usePagedList';
 
 export type CategoryQuery = FetchPageParams;
@@ -22,6 +22,10 @@ export function getCategories({ page, size, signal }: CategoryQuery): Promise<Ca
   return httpClient.get<CategoryPage>(`/categories?${pageQuery(page, size).toString()}`, {
     signal,
   });
+}
+
+export function getCategoryById(id: string, options: RequestOptions = {}): Promise<Category> {
+  return httpClient.get<Category>(`/categories/${encodeURIComponent(id)}`, options);
 }
 
 export function getBaseProducts({
