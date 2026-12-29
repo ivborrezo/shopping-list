@@ -19,6 +19,7 @@ export type FetchPage<T> = (params: FetchPageParams) => Promise<PagedPage<T>>;
 export interface UsePagedListOptions<T> {
   fetchPage: FetchPage<T>;
   pageSize?: number;
+  resetKey?: unknown;
 }
 
 export interface UsePagedListResult<T> {
@@ -108,6 +109,7 @@ function isAbortError(error: unknown): boolean {
 export function usePagedList<T>({
   fetchPage,
   pageSize = DEFAULT_PAGE_SIZE,
+  resetKey,
 }: UsePagedListOptions<T>): UsePagedListResult<T> {
   const [state, dispatch] = useReducer(pagedListReducer<T>, pageSize, createInitialState<T>);
   const fetchPageRef = useRef(fetchPage);
@@ -150,7 +152,7 @@ export function usePagedList<T>({
       controllerRef.current?.abort();
       controllerRef.current = null;
     };
-  }, [loadPage, pageSize]);
+  }, [loadPage, pageSize, resetKey]);
 
   const reload = useCallback(() => {
     dispatch({ type: 'start', size: pageSize });

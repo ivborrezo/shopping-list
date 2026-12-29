@@ -81,6 +81,36 @@ describe('i18n', () => {
     expect(SUPPORTED_LANGUAGES).toEqual(['es', 'en', 'eu']);
   });
 
+  it('incluye las claves de catálogo, filtro y armazón en los tres idiomas', () => {
+    const keys: Array<keyof typeof es> = [
+      'catalog.title',
+      'catalog.loading',
+      'filter.searchLabel',
+      'filter.searchPlaceholder',
+      'filter.searchClear',
+      'filter.searchSubmit',
+      'filter.categoryLabel',
+      'filter.categoryAll',
+      'filter.categoryMore',
+      'filter.categoryLoading',
+      'filter.categoryDisabledHint',
+      'filter.searchDisabledHint',
+      'filter.noResults',
+      'filter.loadMore',
+      'filter.categoryError',
+      'filter.loadError',
+      'shell.section.products',
+      'shell.products.catalog',
+      'shell.panel.close',
+    ];
+    for (const locale of [es, en, eu]) {
+      for (const key of keys) {
+        expect(locale[key], key).toBeTypeOf('string');
+        expect(locale[key].trim(), key).not.toBe('');
+      }
+    }
+  });
+
   it('muestra en inglés una clave ausente en el idioma activo', async () => {
     await initI18n('es');
     i18n.addResource('en', 'translation', 'test.fallbackOnly', 'Fallback in English');

@@ -5,6 +5,7 @@ import { SessionGuard } from '../features/session/SessionGuard';
 import { RouteNotFound } from '../features/session/RouteNotFound';
 import { consumeReturnTo } from '../features/session/returnTo';
 import { ListsPage } from '../features/lists/ListsPage';
+import { CatalogPage } from '../features/catalog/CatalogPage';
 import { useSession } from './session/useSession';
 import { AppShell } from './AppShell';
 
@@ -35,6 +36,14 @@ export const routes: RouteObject[] = [
         element: (
           <SessionGuard>
             <ListsPage />
+          </SessionGuard>
+        ),
+      },
+      {
+        path: '/productos/catalogo',
+        element: (
+          <SessionGuard>
+            <CatalogPage />
           </SessionGuard>
         ),
       },

@@ -79,3 +79,18 @@ export function showsCorrelationId(error: ApiError): boolean {
     errorMessageKey(error) === GENERIC_ERROR_KEY
   );
 }
+
+export interface ErrorPresentation {
+  messageKey: string;
+  correlationId: string | null;
+}
+
+export function describeError(error: unknown, fallbackKey: string): ErrorPresentation {
+  if (!(error instanceof ApiError)) {
+    return { messageKey: fallbackKey, correlationId: null };
+  }
+  return {
+    messageKey: errorMessageKey(error),
+    correlationId: showsCorrelationId(error) ? error.correlationId : null,
+  };
+}

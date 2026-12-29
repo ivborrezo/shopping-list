@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ApiError, errorMessageKey, showsCorrelationId, type FieldError } from '../../api/errors';
+import { describeError, type ErrorPresentation, type FieldError } from '../../api/errors';
 import {
   createList as requestCreateList,
   deleteList as requestDeleteList,
@@ -9,19 +9,10 @@ import {
 import type { ShoppingListSummary } from '../../api/types';
 import { usePagedList } from '../../api/usePagedList';
 
-export interface ListErrorPresentation {
-  messageKey: string;
-  correlationId: string | null;
-}
+export type ListErrorPresentation = ErrorPresentation;
 
 export function describeListError(error: unknown, fallbackKey: string): ListErrorPresentation {
-  if (!(error instanceof ApiError)) {
-    return { messageKey: fallbackKey, correlationId: null };
-  }
-  return {
-    messageKey: errorMessageKey(error),
-    correlationId: showsCorrelationId(error) ? error.correlationId : null,
-  };
+  return describeError(error, fallbackKey);
 }
 
 export function validationKeyForFieldError(fieldError: FieldError): string | null {

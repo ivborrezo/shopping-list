@@ -50,3 +50,19 @@ export function problem({
   }
   return new Response(JSON.stringify(body), { status, headers: responseHeaders });
 }
+
+export function serviceUnavailableProblem(): Response {
+  return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+}
+
+export function rateLimitProblem(): Response {
+  return problem({ status: 429, code: 'RATE_LIMIT_EXCEEDED' });
+}
+
+export function internalErrorProblem(correlationId: string | null = null): Response {
+  return problem({ status: 500, code: 'INTERNAL_ERROR', correlationId });
+}
+
+export function networkError(): Promise<never> {
+  return Promise.reject(new TypeError('Failed to fetch'));
+}
