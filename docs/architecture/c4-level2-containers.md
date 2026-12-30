@@ -115,7 +115,7 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 
 | Color | Significado |
 |---|---|
-| 🟢 Verde | **Implementado** — contenedor activo en el sistema actual (React App, product-service y list-service con sus bases de datos, api-gateway, auth-service y auth-db; la leyenda colorea este bloque de seguridad en morado) |
+| 🟢 Verde | **Implementado** — contenedor activo en el sistema actual (React App, product-service y list-service con sus bases de datos y api-gateway) |
 | 🟣 Morado | **Implementado** — Seguridad (Auth Service con su base de datos: OAuth2/OIDC sobre Keycloak) |
 | 🟠 Naranja | Roadmap — Mensajería y notificaciones (Message Broker, Notification Service) |
 | ⚫ Gris (borde discontinuo) | Sistema externo, fuera del límite del sistema ShoppingList |
