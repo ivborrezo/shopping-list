@@ -5,6 +5,7 @@ import { SessionGuard } from '../features/session/SessionGuard';
 import { RouteNotFound } from '../features/session/RouteNotFound';
 import { consumeReturnTo } from '../features/session/returnTo';
 import { ListsPage } from '../features/lists/ListsPage';
+import { ListDetailPage } from '../features/lists/ListDetailPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
 import { OwnProductForm } from '../features/own-products/OwnProductForm';
 import { OwnProductsLayout } from '../features/own-products/OwnProductsLayout';
@@ -50,6 +51,14 @@ export const routes: RouteObject[] = [
         element: (
           <SessionGuard>
             <ListsPage />
+          </SessionGuard>
+        ),
+      },
+      {
+        path: '/listas/:id',
+        element: (
+          <SessionGuard>
+            <ListDetailPage />
           </SessionGuard>
         ),
       },

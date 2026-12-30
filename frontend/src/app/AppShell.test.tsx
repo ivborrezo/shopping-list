@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '../i18n';
 import { expectNoAccessibilityViolations } from '../test/a11y';
 import { json, problem } from '../test/fixtures/http';
+import { LIST_1, listPageResponse, shoppingList } from '../test/fixtures/lists';
 import {
   SESSION_USER,
   sessionOk,
@@ -623,6 +624,46 @@ describe('AppShell', () => {
     expect(router.state.location.pathname).toBe('/productos/catalogo');
   });
 
+  it('en escritorio el detalle de lista oculta el otro panel y lo restaura al salir', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    stubFetch((url, init) => {
+      const path = new URL(url).pathname;
+      const method = init?.method ?? 'GET';
+      if (path === '/session' && method === 'GET') {
+        return sessionOk();
+      }
+      if (path === `/lists/${LIST_1.id}` && method === 'GET') {
+        return json(shoppingList(LIST_1, []));
+      }
+      if (path === '/lists' && method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      if (
+        (path === '/base-products' || path === '/user-products' || path === '/categories') &&
+        method === 'GET'
+      ) {
+        return emptyPage();
+      }
+      return new Response(null, { status: 404 });
+    });
+    const { router } = renderWithProviders({
+      initialEntries: [`/listas/${LIST_1.id}`],
+    });
+
+    expect(await screen.findByRole('heading', { name: LIST_1.name })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Listas' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Productos' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('link', { name: 'Volver a mis listas' }));
+
+    expect(await screen.findByRole('heading', { name: 'Mis listas' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/listas');
+    expect(await screen.findByRole('region', { name: 'Productos' })).toBeInTheDocument();
+  });
+
   it('en escritorio oculta el otro panel al abrir un formulario de lista y lo restaura al cerrarlo', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
@@ -670,7 +711,7 @@ describe('AppShell', () => {
       matches: true,
     },
     {
-      path: '/listas/desconocida',
+      path: '/listas/desconocida/extra',
       layout: 'escritorio',
       matches: true,
     },
