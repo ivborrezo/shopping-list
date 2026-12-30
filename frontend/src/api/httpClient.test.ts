@@ -111,9 +111,31 @@ describe('HttpClient', () => {
       ACCESS_DENIED: { status: 403, key: 'error.forbidden', showId: false },
       RATE_LIMIT_EXCEEDED: { status: 429, key: 'error.rateLimit', showId: false },
       SERVICE_UNAVAILABLE: { status: 503, key: 'error.serviceUnavailable', showId: false },
+      PRODUCT_SERVICE_UNAVAILABLE: {
+        status: 503,
+        key: 'error.catalogUnavailable',
+        showId: false,
+      },
       VALIDATION_FAILED: { status: 400, key: 'error.validation', showId: false },
+      NAME_REQUIRED: { status: 400, key: 'validation.name.required', showId: false },
+      DEFAULT_UNIT_REQUIRED: {
+        status: 400,
+        key: 'validation.defaultUnit.required',
+        showId: false,
+      },
+      CALORIES_PER_REQUIRED: {
+        status: 400,
+        key: 'validation.caloriesPer.required',
+        showId: false,
+      },
+      INVALID_CATEGORY: { status: 400, key: 'validation.category.invalid', showId: false },
+      INVALID_BASE_PRODUCT: { status: 400, key: 'error.baseProductInvalid', showId: false },
+      INVALID_PRODUCT_REFERENCE: { status: 400, key: 'error.productUnavailable', showId: false },
+      DUPLICATE_LIST_ITEM: { status: 409, key: 'error.itemAlreadyInList', showId: false },
       LIST_NOT_FOUND: { status: 404, key: 'error.listNotFound', showId: false },
+      LIST_ITEM_NOT_FOUND: { status: 404, key: 'error.itemNotFound', showId: false },
       USER_PRODUCT_NOT_FOUND: { status: 404, key: 'error.userProductNotFound', showId: false },
+      CATEGORY_NOT_FOUND: { status: 404, key: 'productForm.categoryUnavailable', showId: false },
       INTERNAL_ERROR: { status: 500, key: 'error.generic', showId: true },
     };
     expect(ERROR_MESSAGE_KEYS).toEqual({
@@ -122,9 +144,19 @@ describe('HttpClient', () => {
       ACCESS_DENIED: 'error.forbidden',
       RATE_LIMIT_EXCEEDED: 'error.rateLimit',
       SERVICE_UNAVAILABLE: 'error.serviceUnavailable',
+      PRODUCT_SERVICE_UNAVAILABLE: 'error.catalogUnavailable',
       VALIDATION_FAILED: 'error.validation',
+      NAME_REQUIRED: 'validation.name.required',
+      DEFAULT_UNIT_REQUIRED: 'validation.defaultUnit.required',
+      CALORIES_PER_REQUIRED: 'validation.caloriesPer.required',
+      INVALID_CATEGORY: 'validation.category.invalid',
+      INVALID_BASE_PRODUCT: 'error.baseProductInvalid',
+      INVALID_PRODUCT_REFERENCE: 'error.productUnavailable',
+      DUPLICATE_LIST_ITEM: 'error.itemAlreadyInList',
       LIST_NOT_FOUND: 'error.listNotFound',
+      LIST_ITEM_NOT_FOUND: 'error.itemNotFound',
       USER_PRODUCT_NOT_FOUND: 'error.userProductNotFound',
+      CATEGORY_NOT_FOUND: 'productForm.categoryUnavailable',
       INTERNAL_ERROR: 'error.generic',
     });
 
@@ -145,6 +177,27 @@ describe('HttpClient', () => {
       expect(errorMessageKey(error)).toBe(mapping.key);
       expect(showsCorrelationId(error)).toBe(mapping.showId);
     }
+  });
+
+  it('el aviso de error usa el código e ignora el texto del servidor', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(
+      problem({
+        status: 409,
+        code: 'DUPLICATE_LIST_ITEM',
+        detail: 'internal server text that must never be shown',
+        title: 'server title',
+        correlationId: 'correlacion-409',
+      }),
+    );
+    const client = createHttpClient({ baseUrl: BASE_URL, fetchFn: fetchMock });
+
+    const error = await captureError(client.post('/lists/1/items', { productId: 'p' }));
+
+    expect(error.code).toBe('DUPLICATE_LIST_ITEM');
+    expect(error.message).not.toContain('internal server text');
+    expect(errorMessageKey(error)).toBe('error.itemAlreadyInList');
+    expect(showsCorrelationId(error)).toBe(false);
   });
 
   it('conserva los errores por campo de una respuesta de validación', async () => {
@@ -222,6 +275,27 @@ describe('HttpClient', () => {
     expect(errorMessageKey(error)).toBe('error.network');
     expect(showsCorrelationId(error)).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('trata una respuesta que el navegador no deja leer como error de red sin correlación', async () => {
+    const unreadable = {
+      ok: false,
+      status: 0,
+      headers: new Headers(),
+      text: () => Promise.reject(new TypeError('Failed to fetch')),
+    } as unknown as Response;
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(unreadable);
+    const client = createHttpClient({ baseUrl: BASE_URL, fetchFn: fetchMock });
+
+    const error = await captureError(client.get('/session'));
+
+    expect(error.kind).toBe('network');
+    expect(error.status).toBeNull();
+    expect(error.code).toBeNull();
+    expect(error.correlationId).toBeNull();
+    expect(errorMessageKey(error)).toBe('error.network');
+    expect(showsCorrelationId(error)).toBe(false);
   });
 
   it('no confunde propiedades heredadas de Object con códigos conocidos', async () => {

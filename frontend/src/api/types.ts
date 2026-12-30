@@ -34,6 +34,15 @@ export interface ShoppingList extends ShoppingListSummary {
   items: ListItem[];
 }
 
+export interface AddListItemRequest {
+  productId: string;
+  productType: ProductType;
+}
+
+export interface UpdateListItemPurchasedRequest {
+  purchased: boolean;
+}
+
 export interface ListPage {
   content: ShoppingListSummary[];
   page: number;
