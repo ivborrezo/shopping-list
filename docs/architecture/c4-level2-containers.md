@@ -99,10 +99,10 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 |---|---|---|---|---|
 | Usuario | React App | Síncrono | HTTPS | El usuario interactúa con la interfaz web. |
 | React App | API Gateway | Síncrono | REST/HTTPS | Consumo de las APIs del backend. |
-| React App | Auth Service | Síncrono | OIDC/HTTPS | Inicia el flujo de login (redirección OIDC). |
+| React App | API Gateway | Síncrono | OIDC/HTTPS | La aplicación lleva el navegador al API Gateway para iniciar sesión; el API Gateway redirige al proveedor de identidad ([ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)). |
 | API Gateway | product-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
 | API Gateway | list-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
-| API Gateway | Auth Service | Síncrono | OIDC/HTTPS | Sesión OAuth2/OIDC del navegador y validación de tokens de acceso `Bearer`; cada servicio de dominio vuelve a validar el token en destino ([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)). |
+| API Gateway | Auth Service | Síncrono | OIDC/HTTPS | Canal de sesión OAuth2/OIDC del navegador: redirige al proveedor de identidad para el inicio y el cierre de sesión y valida los tokens de acceso `Bearer`; cada servicio de dominio vuelve a validar el token en destino ([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md), [ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)). |
 | Auth Service | auth-db | Síncrono | JDBC/SQL | Lectura/escritura de usuarios, credenciales, roles y realms. |
 | Auth Service | OAuth Provider | Síncrono | OIDC/HTTPS | Patrón de delegación de la autenticación en un proveedor externo (ej. Google) que Keycloak permite; el realm local actual no configura proveedores federados. |
 | product-service | product-db | Síncrono | JDBC/SQL | Lectura/escritura del catálogo de productos y categorías. |
@@ -115,8 +115,7 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 
 | Color | Significado |
 |---|---|
-| 🟢 Verde | **Implementado** — contenedor activo en el sistema actual (product-service y list-service con sus bases de datos, api-gateway, auth-service y auth-db; la leyenda colorea este bloque de seguridad en morado) |
-| 🟡 Amarillo | Roadmap — Frontend (React App) |
+| 🟢 Verde | **Implementado** — contenedor activo en el sistema actual (React App, product-service y list-service con sus bases de datos, api-gateway, auth-service y auth-db; la leyenda colorea este bloque de seguridad en morado) |
 | 🟣 Morado | **Implementado** — Seguridad (Auth Service con su base de datos: OAuth2/OIDC sobre Keycloak) |
 | 🟠 Naranja | Roadmap — Mensajería y notificaciones (Message Broker, Notification Service) |
 | ⚫ Gris (borde discontinuo) | Sistema externo, fuera del límite del sistema ShoppingList |
@@ -138,6 +137,7 @@ continuas, que indican el **flujo síncrono principal de la petición**.
 | auth-db | `5432` | `127.0.0.1:5436` | Loopback, para depuración |
 | product-db | `5432` | `127.0.0.1:5434` | Loopback, para depuración |
 | list-db | `5432` | `127.0.0.1:5435` | Loopback, para depuración |
+| React App (servidor de desarrollo) | `5173` | `localhost:5173` | Servidor de desarrollo local del frontend, fuera de Docker Compose |
 
 El gateway es el único punto de entrada de la API de negocio. `auth-service`
 publica su puerto HTTP en loopback (`127.0.0.1:8083`) para que el navegador
@@ -145,18 +145,20 @@ complete las redirecciones OIDC contra `localhost`, y las bases de datos
 —incluida `auth-db`— se enlazan explícitamente a loopback para permitir la
 depuración desde el host sin exponerlas en la red. Los servicios de dominio
 se resuelven por su nombre DNS dentro de la red de Compose y no son
-alcanzables desde el host.
+alcanzables desde el host. La aplicación React se sirve en desarrollo desde
+`localhost:5173` con su servidor de desarrollo local, fuera de Compose.
 
 ---
 
 ## Notas por contenedor
 
 ### React App
-Roadmap — Frontend (aún no implementado). Será el único punto
-de interacción directo del usuario con el sistema. En este nivel de
-detalle no se distingue entre la futura SPA y su evolución hacia PWA
-(documentada como roadmap en la descripción del proyecto); ambas
-comparten el mismo contenedor lógico.
+Implementado. Aplicación web React con internacionalización en español,
+inglés y euskera y sesión establecida a través del API Gateway. Es el único
+punto de interacción directo del usuario con el sistema. En este nivel de
+detalle no se distingue entre la SPA y su futura instalación como PWA, fuera
+del alcance de la fase de frontend; ambas comparten el mismo contenedor
+lógico.
 
 ### API Gateway
 Implementado. Es el único punto de entrada del Frontend hacia el backend:
@@ -179,12 +181,14 @@ roles y realms — ese detalle no corresponde a este nivel. Su
 comunicación con el OAuth Provider externo (ej. Google) ilustra el
 patrón de **Federated Identity / Social Login**.
 
-Nótese que la relación de login parte de **React App**, no del
-**Usuario** directamente: en OIDC es la aplicación cliente la que
-inicia el flujo de autenticación (normalmente mediante una
-redirección del navegador), no el usuario interactuando con Keycloak
-como un sistema aparte. El usuario solo percibe una pantalla de login
-dentro de la experiencia de la propia aplicación.
+Nótese que la relación de login no parte del **Usuario** directamente ni
+de **React App** hacia el proveedor: la aplicación lleva el navegador al
+**API Gateway**, que redirige al proveedor de identidad para iniciar la
+sesión (y también para cerrarla). El usuario solo percibe la pantalla de
+login del proveedor dentro de la experiencia de la propia aplicación; el
+canal de sesión es responsabilidad del API Gateway
+([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md),
+[ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)).
 
 ### product-service / list-service
 Aplican **Database-per-Service** (ADR-002): cada uno posee su base de
