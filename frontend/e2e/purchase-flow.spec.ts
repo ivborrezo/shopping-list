@@ -551,10 +551,14 @@ test.describe('Listas e ítems', () => {
 
     const item = page.getByRole('listitem').filter({ hasText: 'Leche entera' });
     await expect(item.getByText('Pendiente', { exact: true })).toBeVisible();
-    await item
-      .getByRole('button', { name: 'Marcar “Leche entera” como comprado', exact: true })
-      .click();
+    const toggle = item.getByRole('button', {
+      name: 'Comprado: “Leche entera”',
+      exact: true,
+    });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
     await expect(item.getByText('Comprado', { exact: true })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     const divider = page.getByRole('button', { name: 'Ocultar elementos marcados', exact: true });
     await expect(divider).toHaveAttribute('aria-expanded', 'true');
 
@@ -571,6 +575,51 @@ test.describe('Listas e ítems', () => {
       .getByRole('button', { name: 'Quitar “Leche entera” de la lista', exact: true })
       .click();
     await expect(page.getByText('Esta lista está vacía')).toBeVisible();
+  });
+
+  test('desmarca un ítem y vuelve a pendientes en la posición que le corresponde por fecha de alta', async ({
+    page,
+    context,
+  }) => {
+    await registerAndLogin(page, context, 'desmarcar');
+    const listName = uniqueName('Compra desmarcada');
+    await createList(page, listName);
+    await openList(page, listName);
+    const dialog = await openAddPanel(page);
+    await dialog.getByText('Leche entera', { exact: true }).waitFor();
+    await addBaseProductFromPanel(page, 'Leche entera');
+    await dialog
+      .getByRole('button', { name: 'Añadir “Pan de molde” a la lista', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Quitar “Pan de molde” de la lista', exact: true }),
+    ).toBeAttached();
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+    const rows = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('button', { name: /^Quitar / }) });
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('Leche entera');
+    await expect(rows.nth(1)).toContainText('Pan de molde');
+
+    const milkToggle = page.getByRole('button', {
+      name: 'Comprado: “Leche entera”',
+      exact: true,
+    });
+    await expect(milkToggle).toHaveAttribute('aria-pressed', 'false');
+    await milkToggle.click();
+    await expect(milkToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows.nth(0)).toContainText('Pan de molde');
+    await expect(rows.nth(1)).toContainText('Leche entera');
+
+    await milkToggle.click();
+    await expect(milkToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(rows.nth(0)).toContainText('Leche entera');
+    await expect(rows.nth(1)).toContainText('Pan de molde');
+    await expect(
+      page.getByRole('button', { name: 'Ocultar elementos marcados', exact: true }),
+    ).toHaveCount(0);
   });
 
   test('edita un producto propio después de añadirlo y el ítem conserva su nombre', async ({
