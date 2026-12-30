@@ -4,7 +4,7 @@
 
 **Sistema de lista de la compra colaborativa construido como arquitectura de microservicios Cloud-Native.**
 
-Java · Spring Boot · PostgreSQL · Docker
+Java · Spring Boot · PostgreSQL · Docker · React · TypeScript
 
 </div>
 
@@ -40,8 +40,8 @@ Java · Spring Boot · PostgreSQL · Docker
 ShoppingList permite crear y gestionar listas de la compra de forma
 colaborativa. El sistema está diseñado siguiendo principios
 **Cloud-Native**: cada dominio de negocio es un microservicio
-independiente con su propia base de datos, y toda la infraestructura
-local está definida como código mediante Docker Compose.
+independiente con su propia base de datos, y los servicios y las bases de
+datos locales están definidos como código mediante Docker Compose.
 
 > **Estado actual:** la plataforma incorpora el borde, la configuración
 > externalizada nativa por entorno y la identidad OAuth2/OIDC
