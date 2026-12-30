@@ -6,7 +6,7 @@ Proceso de instalación y arranque del repositorio completo (monorepo).
 
 - [Docker](https://docs.docker.com/get-docker/) >= 24.x
 - [Docker Compose](https://docs.docker.com/compose/) >= 2.x
-- Node.js `26.15.1` LTS, la versión fijada en `frontend/.nvmrc`; con `nvm`
+- Node.js en la versión LTS fijada en `frontend/.nvmrc`; con `nvm`
   instalado, `nvm use` dentro de `frontend/` selecciona esa versión. npm se
   usa con el gestor de paquetes que acompaña a Node.
 
@@ -29,8 +29,11 @@ cp .env.example .env
 git config core.hooksPath githooks
 ```
 
-Los hooks validan el formato de los commits y ejecutan saneos básicos en
-cada commit (ver [Estrategia de CI/CD](../cicd/cicd-strategy.md)).
+Los hooks validan el formato de los commits, ejecutan saneos básicos en cada
+commit y, cuando el commit toca `frontend/`, ejecutan ESLint y la comprobación
+de Prettier sobre todo el proyecto con los binarios locales, deteniendo el
+commit si faltan dependencias o hay defectos (ver
+[Estrategia de CI/CD](../cicd/cicd-strategy.md)).
 
 ## Arrancar el sistema
 

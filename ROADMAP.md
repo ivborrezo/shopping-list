@@ -14,7 +14,7 @@
 | **Fase 1** | Completada | MVP Core completo: `product-service` (categories, base-products, user-products, favoritos y recientes) y `list-service` (listas, ítems, integración de solo lectura con `product-service` y publicación de eventos). Overviews: [product-service](./services/product-service/docs/overview.md), [list-service](./services/list-service/docs/overview.md). |
 | **Fase 2** | Completada | Plataforma: `api-gateway` implementado (Spring Cloud Gateway: enrutamiento, correlación, contrato de error, CORS y rate limiting) y configuración externalizada nativa por entorno ([ADR-018](./docs/adr/ADR-018-configuracion-externalizada-nativa-y-descarte-de-config-server.md)). |
 | **Fase 3** | Completada | Seguridad: identidad OAuth2/OIDC con [ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md). `auth-service` (Keycloak) y `auth-db` en desarrollo local con portabilidad a un IdP gestionado; seguridad dual en `api-gateway` (sesión OAuth2 BFF —Backend for Frontend— y `Bearer` JWT) y validación OAuth2 Resource Server *stateless* con control de acceso por rol `ADMIN` y aislamiento por propietario en `product-service` y `list-service`; eliminación del placeholder `ownerId` de [ADR-006](./docs/adr/ADR-006-identificacion-propietario-sin-autenticacion.md), propagación de `Authorization: Bearer` entre servicios, *rate limiting* por usuario autenticado y `userId` en el MDC. |
-| **Fase 4** | Sin empezar | Frontend: `frontend/` en la raíz del repositorio (React, i18n de UI con react-i18next, PWA), construido contra el API Gateway y la seguridad ya existentes. |
+| **Fase 4** | Completada | Frontend: `frontend/` en la raíz del repositorio con aplicación React (TypeScript y Vite), i18n de UI en español, inglés y euskera con react-i18next, sesión con el API Gateway, recorrido de compra completo y pruebas de componente y de extremo a extremo, construida contra el API Gateway y la seguridad ya existentes. La instalación como PWA queda fuera de esta fase; los extras del frontend quedan pendientes de una tarea aún sin crear (ver [Alcance diferido](#alcance-diferido)). |
 | **Fase 5** | Sin empezar | Despliegue: puesta en producción de la arquitectura sobre infraestructura dentro del Free Tier. Alcance concreto abierto hasta que llegue la fase. |
 | **Fase 6** | Sin empezar | Comunicación asíncrona y notificaciones: `notification-service` (Node.js, consumidor de eventos, email / web push / webhooks). |
 | **Fase 7** | Sin empezar | Observabilidad: OpenTelemetry + Micrometer + Prometheus + Grafana + Loki, self-hosted en Docker Compose. |
@@ -30,6 +30,10 @@ de forma aditiva cuando llegue su fase:
   establecido ([ADR-019](./docs/adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md)),
   la compartición entre colaboradores y la activación de los flags de
   compartición se abordarán en su evolución de dominio correspondiente.
+- **Extras del frontend.** Favoritos y recientes, inicio de sesión social,
+  instalación como PWA y personalización del aspecto de las páginas del
+  proveedor de identidad quedan fuera de la fase de frontend y pendientes de
+  una tarea aún sin crear.
 
 ## Deuda técnica
 
@@ -50,8 +54,7 @@ implementadas vive en [TECH_DEBT.md](./TECH_DEBT.md).
 
 Los siguientes servicios se referencian aquí, en el README y en los
 diagramas de arquitectura, pero **no se crean sus directorios hasta que
-llegue su fase correspondiente** (YAGNI): `notification-service` y
-`frontend`.
+llegue su fase correspondiente** (YAGNI): `notification-service`.
 
 Crear el directorio de un servicio antes de su fase añadiría estructura
 sin implementación que validar ni desplegar; cada servicio se incorpora

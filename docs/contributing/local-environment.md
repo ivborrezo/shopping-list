@@ -32,8 +32,8 @@ instalación y arranque del repositorio se describe en el
 
 ## Node y frontend
 
-- La versión de Node está fijada en `frontend/.nvmrc` (`26.15.1` LTS). Con
-  nvm instalado, `nvm use` dentro de `frontend/` selecciona esa versión.
+- La versión de Node está fijada en `frontend/.nvmrc` (LTS). Con nvm
+  instalado, `nvm use` dentro de `frontend/` selecciona esa versión.
 - Las dependencias se instalan con `npm ci` y el servidor de desarrollo se
   arranca con `npm run dev` en `http://localhost:5173`.
 - Las direcciones base del API Gateway, del proveedor de identidad y de sus
