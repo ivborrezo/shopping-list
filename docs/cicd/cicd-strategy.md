@@ -56,14 +56,24 @@ Paths compartidos que añade el pipeline que los consume:
 - `scripts/**` — scripts operativos del repositorio; su verificación de
   sintaxis forma parte del workflow que los usa.
 
+El workflow `frontend.yml` declara sus propios paths: `frontend/**`,
+`docs/cicd/**` y el propio `.github/workflows/frontend.yml` como base, y añade
+`services/api-gateway/**`, `services/auth-service/**`,
+`services/*/docs/api-contract.yaml`, `docker-compose.yml` y `.env.example`
+como compartidos, además de `workflow_dispatch`. El borde y el proveedor de
+identidad forman parte del escenario de las pruebas E2E, los contratos
+condicionan lo que se consume a través del gateway y Compose y la plantilla
+de entorno definen el sistema local que levantan las E2E. No dispara por
+`config/checkstyle/**` ni por `scripts/**`, que no usa.
+
 `workflow_dispatch` permite reproducir un run concreto desde la web
 (sin push), útil para depurar un fallo puntual disparando el workflow
 a mano sobre una rama o un commit.
 
 El trigger es `on: push` (no `on: pull_request`) porque el flujo de
-trabajo del proyecto es `push` periódico sin PR abierto durante la
-rama feature, con PR de cierre al fusionar. El check corre en cada
-push de cada rama.
+trabajo del proyecto es `push` periódico sin PR abierto durante el
+desarrollo, con PR de cierre al fusionar. El check corre en cada push de
+cada rama.
 
 ## 3. Job por servicio
 
@@ -82,6 +92,10 @@ jobs:
 
 Sin `jobs.<id>.container:` (el job corre directamente en el runner,
 no dentro de un contenedor). Sin `services:` del workflow (ver §7).
+
+El workflow `frontend.yml` declara `permissions: contents: read` y dos jobs
+en `ubuntu-latest`: `component` y `e2e`, con `e2e` dependiente de `component`
+mediante `needs`. No se valida imagen Docker del frontend.
 
 ## 4. Orden de steps
 
@@ -125,7 +139,7 @@ Justificación del orden:
   normaliza, el linter valida lo que queda. Si Spotless falla, ni
   gastamos un ciclo en Checkstyle.
 - **Checkstyle antes que compile**: Checkstyle no requiere compilar
-  (ruleset basado en checkstyle 9.3, sin módulos que dependan de
+  (ruleset basado en el ruleset de Google, sin módulos que dependan de
   tipos). Fallar en Checkstyle es más barato que fallar en compile.
 - **Compile antes que verify**: si el código no compila, no tiene
   sentido levantar Postgres. Compile valida tipos; verify ya
@@ -152,27 +166,27 @@ El `pom.xml` de cada servicio Java fija `violationSeverity=error` en
 `maven-checkstyle-plugin` (solo las violaciones de severity `error`
 fallan el build). El `config/checkstyle/checkstyle.xml` compartido
 en la raíz del monorepo es una copia física del stock
-`google_checks.xml` de checkstyle 9.3 (ver ADR-004 §Decisión 3) con el root `Checker` dejando `severity=
+`google_checks.xml` de Checkstyle (ver ADR-004 §Decisión 3) con el root `Checker` dejando `severity=
 warning` como default — lo que heredan todos los módulos que no lo
-sobreescriben. Sobre ese default, 35 módulos se elevan explícitamente
-a `severity=error`, agrupados en tres buckets según el motivo de la
-elevación:
+sobreescriben. Sobre ese default, varios módulos se elevan explícitamente
+a `severity=error`, agrupados en los buckets siguientes según el motivo de
+la elevación:
 
-- **Bucket A — bug-prone / estructural (12 módulos):** reglas que
+- **Bucket A — bug-prone / estructural:** reglas que
   atrapan defectos semánticos que Spotless no puede reformatear
   (`OuterTypeFilename`, `IllegalTokenText`,
   `AvoidEscapedUnicodeCharacters`, `AvoidStarImport`,
   `OneTopLevelClass`, `EmptyBlock`, `NeedBraces`,
   `MissingSwitchDefault`, `FallThrough`, `UpperEll`, `ModifierOrder`,
   `NoFinalizer`).
-- **Bucket B — naming conventions (14 módulos):** reglas de nombres
+- **Bucket B — naming conventions:** reglas de nombres
   que Spotless no toca (`PackageName`, `TypeName`, `MemberName`,
   `ParameterName`, `LambdaParameterName`, `CatchParameterName`,
   `LocalVariableName`, `PatternVariableName`,
   `ClassTypeParameterName`, `RecordComponentName`,
   `RecordTypeParameterName`, `MethodTypeParameterName`,
   `InterfaceTypeParameterName`, `MethodName`).
-- **Bucket C — javadoc (9 módulos):** reglas de documentación
+- **Bucket C — javadoc:** reglas de documentación
   coherentes con la convención de javadoc del proyecto (Javadoc
   obligatorio en tipos públicos y métodos públicos ≥2 líneas).
   `NonEmptyAtclauseDescription`,
@@ -180,7 +194,7 @@ elevación:
   `RequireEmptyLineBeforeBlockTagGroup`, `AtclauseOrder`,
   `JavadocMethod`, `MissingJavadocMethod`, `MissingJavadocType`.
 
-El resto de módulos del ruleset (~22) sigue como `warning` heredado
+El resto de módulos del ruleset sigue como `warning` heredado
 del root `Checker`: formatting cubierto por Spotless (red doble
 deliberada, ADR-009 §3) y reglas subjetivas o ruidosas
 (`AbbreviationAsWordInName`, `OverloadMethodsDeclarationOrder`,
@@ -195,6 +209,30 @@ grado de exigencia a este documento (§Decisión 3, "ajustar el grado
 de exigencia de un gate de CI es bajo comparado con el de cambiar la
 herramienta"). `list-service` heredará automáticamente el ruleset
 compartido por path relativo desde su pom.
+
+### 4.2 Workflow del frontend
+
+`frontend.yml` lee la versión de Node de `frontend/.nvmrc` mediante
+`actions/setup-node` con `node-version-file`, `cache: npm` y
+`cache-dependency-path: frontend/package-lock.json`. Todos sus pasos son
+bloqueantes y no hay reintentos.
+
+El job `component` ejecuta, en orden fail-fast:
+
+1. `npm ci` con el `package-lock.json` versionado.
+2. Comprobación de Prettier (`npm run format:check`).
+3. ESLint (`npm run lint`).
+4. Comprobación de tipos (`npm run typecheck`, `tsc --noEmit`).
+5. Tests de componente (`npm test`).
+6. Build de la aplicación (`npm run build`).
+
+El job `e2e` depende de `component` mediante `needs` y prepara el sistema
+local: copia `.env.example` a `.env`, instala dependencias con `npm ci`,
+levanta Compose con `docker compose up -d --build --wait` (los healthchecks
+de todos los servicios deben estar sanos), instala Chromium con
+`npx playwright install chromium` y ejecuta `npm run test:e2e`. En fallo
+publica los artefactos de Playwright (`frontend/test-results/` y
+`frontend/playwright-report/`).
 
 ## 5. Gating
 
@@ -237,9 +275,12 @@ Los steps de Checkstyle y Spotless en el workflow **deben fallar el
 build** (no advisory), porque si CI fuera advisory se vaciaría el gate
 cuando un contributor externo clone el repo sin el hook instalado.
 `--no-verify` existe en Git para puentear el hook local, pero CI no se
-puentea desde un commit. Por eso la layer CI no es opcional ni
-advisory para quality, solo lo es (temporalmente) el gate de merge
-hasta estabilizar infra.
+puentea desde un commit. En el workflow del frontend todos los pasos de
+`component` (Prettier, ESLint, tipos, tests y build) y el job `e2e` son
+igualmente bloqueantes, y ESLint y Prettier vuelven a ejecutarse en el hook
+local cuando el commit toca `frontend/`. Por eso la layer CI no es opcional
+ni advisory para quality, solo lo es (temporalmente) el gate de merge hasta
+estabilizar infra.
 
 ## 6. Caching
 
@@ -274,6 +315,13 @@ vía el backend de GitHub Actions cache.
 Próximamente, valorar cache de la imagen PostgreSQL si el
 rate limit de Docker Hub se vuelve un problema (estrategia futura:
 `type=registry` o pull vía ghcr.io como mirror).
+
+### 6.3 npm
+
+`actions/setup-node` con `cache: npm` y
+`cache-dependency-path: frontend/package-lock.json` reutiliza el store de npm
+entre runs; la instalación se hace con `npm ci`. La versión de Node se lee de
+`frontend/.nvmrc` en todos los jobs del workflow del frontend.
 
 ## 7. Resolución Docker/Testcontainers en runner hosted
 
@@ -325,7 +373,7 @@ git config core.hooksPath githooks
 
 ### Contenido del hook
 
-Tres capas con dispatch por servicio:
+Capas con dispatch por servicio:
 
 1. Sanity bash (sub-300ms): reglas mínimas (tabuladores en `.java`/`.js`,
    CRLF no declarado, `console.log`, `.printStackTrace()`, secrets por
@@ -334,13 +382,18 @@ Tres capas con dispatch por servicio:
    toca ficheros bajo `<servicio>/**` con extensión `.java`.
 3. Checkstyle `:check` sobre el mismo servicio Java afectado, mismo
    dispatch.
+4. Dispatch frontend: si el commit incluye cualquier fichero bajo
+   `frontend/` (incluidos borrados y renombrados), ejecuta ESLint y la
+   comprobación de Prettier sobre todo el proyecto `frontend/` con los
+   binarios locales de `frontend/node_modules`, sin descargar nada al vuelo.
+   Si falta `node` en el `PATH` o faltan los binarios locales, detiene el
+   commit y explica cómo activar la versión fijada en `frontend/.nvmrc` e
+   instalar dependencias con `npm ci`; si ESLint o Prettier detectan
+   defectos, detiene el commit. No ejecuta tests ni comprobación de tipos.
+   La capa básica y el dispatch Java no cambian.
 
-Si el commit no toca ningún servicio Java, no arranca JVM (solo sanity
-bash). En el futuro, si el commit toca servicios JS
-(`notification-service`, frontend React), el dispatch bifurca a `npm` /
-ESLint / Prettier. La materialización concreta de la toolchain JS es
-decisión diferida de implementación: este documento se ampliará cuando
-el primer servicio JS entre en el hook.
+Si el commit no toca ningún servicio Java ni `frontend/`, no arranca JVM ni
+la toolchain del frontend (solo sanity bash).
 
 ### Hook commit-msg (Conventional Commits)
 
@@ -357,19 +410,20 @@ el servicio o módulo afectado (p. ej. `(product-service)`, `(adr)`,
 `(docs)`). La regex exacta y la lógica de dispatch por scope son
 micro-decisiones de implementación del paso 6, no se fijan aquí.
 
-No se valida en CI todavía: añadir commitlint (Node) al workflow
-arrastraría tooling Node al monorepo mayoritariamente Java, mismo
-trade-off descartado con Husky en la Decisión 1 del ADR-009. El hook
+No se valida en CI todavía: añadir commitlint al workflow arrastraría
+tooling Node a la validación de commits, mismo trade-off descartado con
+Husky en la Decisión 1 del ADR-009. El hook
 `commit-msg` es capa suficiente hoy (un solo desarrollador;
 `--no-verify` existe en Git). Revisitable si el repo adquiere
 contributors externos — apuntado en §11 (Out of scope).
 
 ### Solape con CI
 
-Spotless y Checkstyle están solapados con CI de forma deliberada (red
-doble: `--no-verify` bypassa el hook, pero CI no). Sanity bash es solo
-local (caza lo que ni CI ni IDE ven). Compile y Testcontainers son solo
-CI (prohibitivos en un hook de feedback inmediato).
+Spotless, Checkstyle, ESLint y Prettier están solapados con CI de forma
+deliberada (red doble: `--no-verify` bypassa el hook, pero CI no). Sanity
+bash es solo local (caza lo que ni CI ni IDE ven). Compile, comprobación de
+tipos, tests de componente y E2E son solo CI (prohibitivos en un hook de
+feedback inmediato).
 
 ### Configuración manual por clon
 
@@ -387,9 +441,9 @@ ls githooks/
 # Debe listar: pre-commit  commit-msg
 ```
 
-No se automatiza con dependencias externas (Husky) para no añadir
-tooling JS al monorepo mayoritariamente Java. Coste bajo: un solo
-comando tras el clone, sin dependencias adicionales.
+No se automatiza con dependencias externas (Husky) para no añadir tooling
+de hooks al monorepo. Coste bajo: un solo comando tras el clone, sin
+dependencias adicionales.
 
 ## 9. Convención de naming de tests
 
@@ -399,10 +453,13 @@ Adoptada como micro-decisión de implementación (no ADR):
   `UuidV7Test`).
 - **Tests de integración** con Testcontainers: `*IT` (p. ej.
   `CategoryCreationIntegrationIT`).
+- **Tests de componente de la interfaz:** `*.test.tsx` o `*.test.ts`.
+- **Pruebas de extremo a extremo de la interfaz:** `*.spec.ts`.
 
-Cada servicio declara `maven-failsafe-plugin`, de forma que `*Test`
+Cada servicio Java declara `maven-failsafe-plugin`, de forma que `*Test`
 corre con Surefire en la fase `test` y `*IT` con Failsafe en la fase
-`integration-test`; ambos se ejecutan bajo `mvn verify`.
+`integration-test`; ambos se ejecutan bajo `mvn verify`. En el frontend,
+Vitest ejecuta los `*.test.ts(x)` y Playwright los `*.spec.ts`.
 
 ## 10. Matriz de servicios afectados
 
@@ -411,8 +468,8 @@ corre con Surefire en la fase `test` y `*IT` con Failsafe en la fase
 | `product-service` | Java | `product-service.yml` ✅ | Testcontainers Postgres + docker build | Dispatch Java (Maven/Spotless/Checkstyle) |
 | `list-service` | Java | `list-service.yml` ✅ | Testcontainers Postgres + docker build | Dispatch Java (mismo patrón) |
 | `api-gateway` | Java | `api-gateway.yml` ✅ | WireMock + docker build (sin BD en el borde) | Dispatch Java (mismo patrón) |
-| `notification-service` | JS/Node.js | (fase de mensajería y notificaciones) | Sin BD propia hoy (ADR-008); re-evaluable | Dispatch JS (npm/ESLint/Prettier) |
-| `frontend` (React) | JS | (fase de frontend) | Sin contenedor | Dispatch JS (npm/ESLint/Prettier) |
+| `notification-service` | JS/Node.js | (fase de mensajería y notificaciones) | Sin BD propia hoy (ADR-008); re-evaluable | Pendiente de su fase |
+| `frontend` | JS/TS (React) | `frontend.yml` ✅ | Sin build Docker; Compose local + Chromium (E2E) | Dispatch frontend (ESLint y Prettier locales sobre todo `frontend/`; sin tests ni tipos) |
 
 Cómo se añaden nuevos servicios:
 
@@ -481,7 +538,8 @@ Lo que **no** cubre esta estrategia, coherente con ADR-009:
 ## 13. Nota de actualización — build con el Maven de la imagen base
 
 Los `Dockerfile` de los servicios Java construyen la etapa `builder` sobre
-`maven:3.9.16-eclipse-temurin-21`, que ya trae Maven, y compilan con
+la imagen base de Maven con Eclipse Temurin fijada en cada `Dockerfile`,
+que ya trae Maven, y compilan con
 `mvn clean package -DskipTests`. No copian `.mvn` ni `mvnw` a la imagen y el
 cache mount de BuildKit apunta solo a `/root/.m2/repository`
 (`--mount=type=cache,target=/root/.m2/repository`), actualizando el target
