@@ -229,9 +229,11 @@ describe('ListDetailPage', () => {
     await user.click(toggle);
 
     expect(screen.getByText(LIST_ITEM_MILK.displayName)).toBeInTheDocument();
-    expect(
-      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', { name: toggleName }),
-    ).toHaveAttribute('aria-disabled', 'true');
+    const pendingToggle = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+      name: toggleName,
+    });
+    expect(pendingToggle).toHaveAttribute('aria-disabled', 'true');
+    expect(pendingToggle).toHaveAttribute('aria-busy', 'true');
     const patchRequests = requests(
       fetchMock,
       'PATCH',
