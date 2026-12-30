@@ -111,8 +111,8 @@ paths:
         existe responde `404 LIST_NOT_FOUND`; si pertenece a otro usuario
         responde `403 OWNER_MISMATCH`. El propietario se deriva del token
         `Bearer` JWT (ADR-019). Los `items` se devuelven con los pendientes
-        primero y después los comprados y, dentro de cada grupo, por orden de
-        inserción.
+        primero y después los comprados; dentro de cada grupo por `addedAt`
+        ascendente y, a igualdad de `addedAt`, por orden de inserción.
       parameters:
         - name: id
           in: path
@@ -124,7 +124,8 @@ paths:
         '200':
           description: >
             Lista encontrada, con sus ítems: pendientes primero y después
-            comprados y, dentro de cada grupo, por orden de inserción.
+            comprados; dentro de cada grupo por `addedAt` ascendente y, a
+            igualdad de `addedAt`, por orden de inserción.
           content:
             application/json:
               schema:
@@ -606,6 +607,10 @@ components:
         purchased:
           type: boolean
           default: false
+        addedAt:
+          type: string
+          format: date-time
+          description: Instante en que el ítem se añadió a la lista.
 
     AddListItemRequest:
       type: object

@@ -195,7 +195,7 @@ class ShoppingListServiceTest {
     ListItem purchased =
         item(UUID.randomUUID(), UUID.randomUUID(), ProductType.USER, "Pan integral", true);
     when(shoppingListRepository.findByPublicId(publicId)).thenReturn(Optional.of(shoppingList));
-    when(listItemRepository.findByListIdOrderByPurchasedAscIdAsc(1L))
+    when(listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(1L))
         .thenReturn(List.of(pending, purchased));
 
     ShoppingListResponse response = shoppingListService.findById(publicId, OWNER_ID);
@@ -238,7 +238,7 @@ class ShoppingListServiceTest {
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.OWNER_MISMATCH));
 
-    verify(listItemRepository, never()).findByListIdOrderByPurchasedAscIdAsc(any());
+    verify(listItemRepository, never()).findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(any());
   }
 
   /** Devuelve {@code LIST_NOT_FOUND} antes que {@code OWNER_MISMATCH} cuando la lista no existe. */
@@ -261,7 +261,8 @@ class ShoppingListServiceTest {
     when(shoppingListRepository.findByPublicId(publicId)).thenReturn(Optional.of(shoppingList));
     when(shoppingListRepository.save(any(ShoppingList.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(listItemRepository.findByListIdOrderByPurchasedAscIdAsc(1L)).thenReturn(List.of());
+    when(listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(1L))
+        .thenReturn(List.of());
 
     ShoppingListResponse response =
         shoppingListService.update(publicId, OWNER_ID, new UpdateListRequest("Nombre nuevo"));
@@ -281,7 +282,8 @@ class ShoppingListServiceTest {
     when(shoppingListRepository.findByPublicId(publicId)).thenReturn(Optional.of(shoppingList));
     when(shoppingListRepository.save(any(ShoppingList.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(listItemRepository.findByListIdOrderByPurchasedAscIdAsc(1L)).thenReturn(List.of());
+    when(listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(1L))
+        .thenReturn(List.of());
 
     shoppingListService.update(publicId, OWNER_ID, new UpdateListRequest("Nombre nuevo"));
 
@@ -310,7 +312,8 @@ class ShoppingListServiceTest {
     when(shoppingListRepository.findByPublicId(publicId)).thenReturn(Optional.of(shoppingList));
     when(shoppingListRepository.save(any(ShoppingList.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(listItemRepository.findByListIdOrderByPurchasedAscIdAsc(1L)).thenReturn(List.of());
+    when(listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(1L))
+        .thenReturn(List.of());
 
     ShoppingListResponse response =
         shoppingListService.update(publicId, OWNER_ID, new UpdateListRequest(null));
@@ -326,7 +329,8 @@ class ShoppingListServiceTest {
     when(shoppingListRepository.findByPublicId(publicId)).thenReturn(Optional.of(shoppingList));
     when(shoppingListRepository.save(any(ShoppingList.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(listItemRepository.findByListIdOrderByPurchasedAscIdAsc(1L)).thenReturn(List.of());
+    when(listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(1L))
+        .thenReturn(List.of());
 
     shoppingListService.update(publicId, OWNER_ID, new UpdateListRequest(null));
 

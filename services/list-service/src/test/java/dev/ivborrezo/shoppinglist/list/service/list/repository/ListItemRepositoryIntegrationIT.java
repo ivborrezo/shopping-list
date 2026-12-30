@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.ivborrezo.shoppinglist.list.service.common.ProductType;
 import dev.ivborrezo.shoppinglist.list.service.list.entity.ListItem;
 import dev.ivborrezo.shoppinglist.list.service.list.entity.ShoppingList;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.jpa.test.autoconfigure.AutoConfigureTestEntityManager;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -21,10 +25,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * Test de integración de {@link ListItemRepository}.
  *
- * <p>Verifica el orden {@code purchased ASC, id ASC}, el filtrado por lista y la búsqueda por
- * identificador público contra PostgreSQL real (Testcontainers).
+ * <p>Verifica el orden {@code purchased ASC, created_at ASC, id ASC}, el filtrado por lista y la
+ * búsqueda por identificador público contra PostgreSQL real (Testcontainers).
  */
 @SpringBootTest(webEnvironment = WebEnvironment.MOCK)
+@AutoConfigureTestEntityManager
 @TestConstructor(autowireMode = AutowireMode.ALL)
 @Transactional
 @Testcontainers
@@ -39,32 +44,56 @@ class ListItemRepositoryIntegrationIT {
 
   private final ListItemRepository repository;
 
+  private final TestEntityManager entityManager;
+
   /**
    * Inyecta las dependencias por constructor, sin {@code @Autowired} por campo.
    *
    * @param shoppingListRepository repositorio de listas para preparar la lista padre
    * @param repository repositorio de ítems bajo test
+   * @param entityManager gestor JPA para fijar fechas de alta deterministas en los tests
    */
   ListItemRepositoryIntegrationIT(
-      ShoppingListRepository shoppingListRepository, ListItemRepository repository) {
+      ShoppingListRepository shoppingListRepository,
+      ListItemRepository repository,
+      TestEntityManager entityManager) {
     this.shoppingListRepository = shoppingListRepository;
     this.repository = repository;
+    this.entityManager = entityManager;
   }
 
-  /** Comprueba que los ítems pendientes van primero y que dentro de cada grupo ordenan por id. */
+  /**
+   * Comprueba que los ítems pendientes van primero y que, dentro de cada grupo, ordenan por fecha
+   * de alta ascendente y desempatan por id interno.
+   */
   @Test
-  void findByListId_returnsPendingItemsFirstThenById() {
+  void findByListId_returnsPendingItemsFirstThenByCreatedAtAndId() {
     ShoppingList list = shoppingListRepository.saveAndFlush(buildList());
-    ListItem pendingFirst = repository.saveAndFlush(buildItem(list.getId(), false, "Leche"));
-    ListItem purchased = repository.saveAndFlush(buildItem(list.getId(), true, "Pan"));
-    ListItem pendingSecond = repository.saveAndFlush(buildItem(list.getId(), false, "Huevos"));
+    Instant base = Instant.parse("2026-01-01T10:00:00Z");
+    ListItem pendingLater = repository.saveAndFlush(buildItem(list.getId(), false, "Leche tarde"));
+    ListItem purchasedEarlier =
+        repository.saveAndFlush(buildItem(list.getId(), true, "Pan pronto"));
+    ListItem pendingEarlier =
+        repository.saveAndFlush(buildItem(list.getId(), false, "Huevos pronto"));
+    ListItem pendingTie = repository.saveAndFlush(buildItem(list.getId(), false, "Leche empate"));
+    ListItem purchasedLater = repository.saveAndFlush(buildItem(list.getId(), true, "Pan tarde"));
+    setCreatedAt(pendingLater, base.plusSeconds(20));
+    setCreatedAt(purchasedEarlier, base);
+    setCreatedAt(pendingEarlier, base.plusSeconds(10));
+    setCreatedAt(pendingTie, base.plusSeconds(10));
+    setCreatedAt(purchasedLater, base.plusSeconds(5));
 
-    List<ListItem> items = repository.findByListIdOrderByPurchasedAscIdAsc(list.getId());
+    List<ListItem> items =
+        repository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(list.getId());
 
     assertThat(items)
         .extracting(ListItem::getPublicId)
         .containsExactly(
-            pendingFirst.getPublicId(), pendingSecond.getPublicId(), purchased.getPublicId());
+            pendingEarlier.getPublicId(),
+            pendingTie.getPublicId(),
+            pendingLater.getPublicId(),
+            purchasedEarlier.getPublicId(),
+            purchasedLater.getPublicId());
   }
 
   /** Comprueba que solo se devuelven los ítems de la lista consultada. */
@@ -75,7 +104,8 @@ class ListItemRepositoryIntegrationIT {
     repository.saveAndFlush(buildItem(list.getId(), false, "Leche"));
     repository.saveAndFlush(buildItem(other.getId(), false, "Pan"));
 
-    List<ListItem> items = repository.findByListIdOrderByPurchasedAscIdAsc(list.getId());
+    List<ListItem> items =
+        repository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(list.getId());
 
     assertThat(items).hasSize(1);
     assertThat(items.get(0).getDisplayName()).isEqualTo("Leche");
@@ -101,6 +131,22 @@ class ListItemRepositoryIntegrationIT {
     list.setOwnerId(OWNER_ID);
     list.setName("Lista");
     return list;
+  }
+
+  /**
+   * Fija en base de datos la fecha de alta de un ítem ya persistido.
+   *
+   * @param item ítem persistido
+   * @param createdAt fecha de alta a fijar
+   */
+  private void setCreatedAt(ListItem item, Instant createdAt) {
+    entityManager
+        .getEntityManager()
+        .createNativeQuery("UPDATE list_item SET created_at = :createdAt WHERE id = :id")
+        .setParameter("createdAt", Timestamp.from(createdAt))
+        .setParameter("id", item.getId())
+        .executeUpdate();
+    entityManager.clear();
   }
 
   /**

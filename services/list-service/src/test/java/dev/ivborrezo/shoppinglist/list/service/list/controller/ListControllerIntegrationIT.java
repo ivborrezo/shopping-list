@@ -19,6 +19,8 @@ import dev.ivborrezo.shoppinglist.list.service.list.repository.ListItemRepositor
 import dev.ivborrezo.shoppinglist.list.service.list.repository.ShoppingListRepository;
 import dev.ivborrezo.shoppinglist.testsupport.TestAuth;
 import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.jpa.test.autoconfigure.AutoConfigureTestEntityManager;
@@ -261,16 +263,26 @@ class ListControllerIntegrationIT {
         .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
   }
 
-  /** Recupera el detalle de una lista propia con sus ítems ordenados por estado y orden de alta. */
+  /**
+   * Recupera el detalle de una lista propia con sus ítems ordenados por estado y, dentro de cada
+   * grupo, por fecha de alta ascendente, y expone el instante de alta de cada ítem.
+   */
   @Test
   void getListById_withItems_returnsItemsInlineInOrder() throws Exception {
     ShoppingList list = buildList(OWNER_ID, "Compra con items");
     persist(list);
+    Instant base = Instant.parse("2026-01-01T10:00:00Z");
 
     ListItem purchased =
         buildItem(list.getId(), UUID.randomUUID(), ProductType.BASE, "Leche", true);
-    ListItem pending = buildItem(list.getId(), UUID.randomUUID(), ProductType.USER, "Pan", false);
-    persist(purchased, pending);
+    ListItem pendingLater =
+        buildItem(list.getId(), UUID.randomUUID(), ProductType.USER, "Pan", false);
+    ListItem pendingEarlier =
+        buildItem(list.getId(), UUID.randomUUID(), ProductType.USER, "Huevos", false);
+    persist(purchased, pendingLater, pendingEarlier);
+    setCreatedAt(pendingLater, base.plusSeconds(20));
+    setCreatedAt(purchased, base);
+    setCreatedAt(pendingEarlier, base.plusSeconds(10));
 
     MvcResult result =
         mockMvc
@@ -282,20 +294,28 @@ class ListControllerIntegrationIT {
         objectMapper.readValue(
             result.getResponse().getContentAsByteArray(), ShoppingListResponse.class);
 
-    assertThat(response.items()).hasSize(2);
+    assertThat(response.items()).hasSize(3);
 
     ListItemResponse first = response.items().get(0);
-    assertThat(first.id()).isEqualTo(pending.getPublicId());
-    assertThat(first.productId()).isEqualTo(pending.getProductId());
+    assertThat(first.id()).isEqualTo(pendingEarlier.getPublicId());
+    assertThat(first.productId()).isEqualTo(pendingEarlier.getProductId());
     assertThat(first.productType()).isEqualTo(ProductType.USER);
-    assertThat(first.displayName()).isEqualTo("Pan");
+    assertThat(first.displayName()).isEqualTo("Huevos");
     assertThat(first.purchased()).isFalse();
+    assertThat(first.addedAt()).isEqualTo(base.plusSeconds(10));
 
     ListItemResponse second = response.items().get(1);
-    assertThat(second.id()).isEqualTo(purchased.getPublicId());
-    assertThat(second.productType()).isEqualTo(ProductType.BASE);
-    assertThat(second.displayName()).isEqualTo("Leche");
-    assertThat(second.purchased()).isTrue();
+    assertThat(second.id()).isEqualTo(pendingLater.getPublicId());
+    assertThat(second.displayName()).isEqualTo("Pan");
+    assertThat(second.purchased()).isFalse();
+    assertThat(second.addedAt()).isEqualTo(base.plusSeconds(20));
+
+    ListItemResponse third = response.items().get(2);
+    assertThat(third.id()).isEqualTo(purchased.getPublicId());
+    assertThat(third.productType()).isEqualTo(ProductType.BASE);
+    assertThat(third.displayName()).isEqualTo("Leche");
+    assertThat(third.purchased()).isTrue();
+    assertThat(third.addedAt()).isEqualTo(base);
   }
 
   /** Devuelve 404 con ProblemDetail cuando la lista solicitada no existe. */
@@ -438,6 +458,22 @@ class ListControllerIntegrationIT {
     mockMvc
         .perform(delete("/lists/" + UUID.randomUUID()).with(TestAuth.user1()))
         .andExpect(status().isNotFound());
+  }
+
+  /**
+   * Fija en base de datos la fecha de alta de un ítem ya persistido.
+   *
+   * @param item ítem persistido
+   * @param createdAt fecha de alta a fijar
+   */
+  private void setCreatedAt(ListItem item, Instant createdAt) {
+    entityManager
+        .getEntityManager()
+        .createNativeQuery("UPDATE list_item SET created_at = :createdAt WHERE id = :id")
+        .setParameter("createdAt", Timestamp.from(createdAt))
+        .setParameter("id", item.getId())
+        .executeUpdate();
+    entityManager.clear();
   }
 
   /**
