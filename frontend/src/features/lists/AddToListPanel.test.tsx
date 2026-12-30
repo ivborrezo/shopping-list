@@ -473,6 +473,87 @@ describe('AddToListPanel', () => {
     },
   );
 
+  it('ignora una segunda pulsación mientras la petición de alta está en vuelo', async () => {
+    let resolvePost: ((response: Response) => void) | undefined;
+    const fetchMock = panelFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}/items` && init.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          resolvePost = resolve;
+        });
+      }
+      return undefined;
+    });
+    const onItemAdded = vi.fn();
+    const user = userEvent.setup();
+    renderPanel(onItemAdded);
+    const dialog = await openPanel(user);
+    await within(dialog).findByText(BASE_PRODUCT_MILK.name);
+    const addButton = within(dialog).getByRole('button', {
+      name: `Añadir “${BASE_PRODUCT_MILK.name}” a la lista`,
+    });
+
+    const firstClick = user.click(addButton);
+    const secondClick = user.click(addButton);
+    await Promise.all([firstClick, secondClick]);
+
+    expect(requests(fetchMock, 'POST', `/lists/${LIST_1.id}/items`)).toHaveLength(1);
+    expect(addButton).toHaveAttribute('aria-disabled', 'true');
+
+    resolvePost?.(json(LIST_ITEM_MILK, { status: 201 }));
+
+    await waitFor(() => {
+      expect(onItemAdded).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(addButton).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  it('reenvía el alta tras terminar la primera petición y muestra el aviso de duplicado', async () => {
+    let postCalls = 0;
+    let resolveFirstPost: ((response: Response) => void) | undefined;
+    const fetchMock = panelFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}/items` && init.method === 'POST') {
+        postCalls += 1;
+        if (postCalls === 1) {
+          return new Promise<Response>((resolve) => {
+            resolveFirstPost = resolve;
+          });
+        }
+        return problem({ status: 409, code: 'DUPLICATE_LIST_ITEM' });
+      }
+      return undefined;
+    });
+    const onItemAdded = vi.fn();
+    const user = userEvent.setup();
+    renderPanel(onItemAdded);
+    const dialog = await openPanel(user);
+    await within(dialog).findByText(BASE_PRODUCT_MILK.name);
+    const addButton = within(dialog).getByRole('button', {
+      name: `Añadir “${BASE_PRODUCT_MILK.name}” a la lista`,
+    });
+
+    await user.click(addButton);
+    expect(requests(fetchMock, 'POST', `/lists/${LIST_1.id}/items`)).toHaveLength(1);
+
+    resolveFirstPost?.(json(LIST_ITEM_MILK, { status: 201 }));
+
+    await waitFor(() => {
+      expect(onItemAdded).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(addButton).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    await user.click(addButton);
+
+    expect(
+      await within(dialog).findByText('Este producto ya está en la lista.'),
+    ).toBeInTheDocument();
+    expect(requests(fetchMock, 'POST', `/lists/${LIST_1.id}/items`)).toHaveLength(2);
+    expect(onItemAdded).toHaveBeenCalledTimes(1);
+  });
+
   it('avisa de LIST_NOT_FOUND al añadir y delega la vuelta a Mis listas', async () => {
     panelFetch((url, init) => {
       if (url.pathname === `/lists/${LIST_1.id}/items` && init.method === 'POST') {

@@ -509,6 +509,7 @@ function AddToListDialog({
     errors: {},
   });
   const mountedRef = useRef(true);
+  const pendingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     mountedRef.current = true;
@@ -591,10 +592,11 @@ function AddToListDialog({
   const handleAdd = useCallback(
     async (productId: string, productType: ProductType) => {
       const key = productKey(productType, productId);
+      if (pendingRef.current.has(key)) {
+        return;
+      }
+      pendingRef.current.add(key);
       setAddState((current) => {
-        if (current.pending.has(key)) {
-          return current;
-        }
         const pending = new Set(current.pending);
         pending.add(key);
         const errors = { ...current.errors };
@@ -607,11 +609,6 @@ function AddToListDialog({
           return;
         }
         onItemAdded(item);
-        setAddState((current) => {
-          const pending = new Set(current.pending);
-          pending.delete(key);
-          return { ...current, pending };
-        });
       } catch (error) {
         if (!mountedRef.current) {
           return;
@@ -621,29 +618,30 @@ function AddToListDialog({
           return;
         }
         if (error instanceof ApiError && error.code === 'LIST_NOT_FOUND') {
-          setAddState((current) => {
-            const pending = new Set(current.pending);
-            pending.delete(key);
-            return {
-              pending,
-              errors: {
-                ...current.errors,
-                [key]: { messageKey: 'error.listNotFound', correlationId: null },
-              },
-            };
-          });
+          setAddState((current) => ({
+            ...current,
+            errors: {
+              ...current.errors,
+              [key]: { messageKey: 'error.listNotFound', correlationId: null },
+            },
+          }));
           onListNotFound?.();
           return;
         }
         const presentation = describeError(error, 'error.generic');
-        setAddState((current) => {
-          const pending = new Set(current.pending);
-          pending.delete(key);
-          return {
-            pending,
-            errors: { ...current.errors, [key]: presentation },
-          };
-        });
+        setAddState((current) => ({
+          ...current,
+          errors: { ...current.errors, [key]: presentation },
+        }));
+      } finally {
+        pendingRef.current.delete(key);
+        if (mountedRef.current) {
+          setAddState((current) => {
+            const pending = new Set(current.pending);
+            pending.delete(key);
+            return { ...current, pending };
+          });
+        }
       }
     },
     [expireSession, listId, onItemAdded, onListNotFound],
