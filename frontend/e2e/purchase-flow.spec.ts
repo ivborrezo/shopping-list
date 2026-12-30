@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { loginWithCredentials, registerAccountFromWelcome, uniqueEmail } from './helpers/auth';
+import {
+  loginFromWelcome,
+  loginWithCredentials,
+  registerAccountFromWelcome,
+  uniqueEmail,
+} from './helpers/auth';
 
 const SEEDED_USER = {
   email: 'user@shopping-list.local',
@@ -17,7 +22,6 @@ function uniqueName(prefix: string): string {
 }
 
 async function loginSeeded(page: Page, context: BrowserContext): Promise<void> {
-  await page.goto('/');
   await loginWithCredentials(page, context, SEEDED_USER.email, SEEDED_USER.password);
 }
 
@@ -40,7 +44,14 @@ async function registerAndLogin(
     firstName: 'Productos',
     lastName: 'E2E',
   });
-  await loginWithCredentials(page, context, email, PASSWORD_VALUE);
+  const listsHeading = page.getByRole('heading', { name: 'Mis listas' });
+  const loginButton = page.getByRole('button', { name: 'Iniciar sesión' });
+  await expect(listsHeading.or(loginButton)).toBeVisible();
+  if (await loginButton.isVisible()) {
+    await context.clearCookies();
+    await loginFromWelcome(page, email, PASSWORD_VALUE);
+  }
+  await expect(listsHeading).toBeVisible();
 }
 
 async function openOwnProducts(page: Page): Promise<void> {
@@ -57,6 +68,63 @@ async function chooseCategory(page: Page, triggerName: string, optionName: strin
   await expect(dialog).toBeVisible();
   await dialog.getByRole('radio', { name: optionName }).click();
   await expect(dialog).toHaveCount(0);
+}
+
+async function createOwnProduct(page: Page, name: string, category: string): Promise<void> {
+  await page.getByRole('button', { name: 'Nuevo producto', exact: true }).click();
+  await expect(page).toHaveURL(/\/productos\/mis-productos\/nuevo$/);
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await chooseCategory(page, 'Categoría', category);
+  await page.getByLabel('Unidad por defecto', { exact: true }).selectOption({ label: 'unidad' });
+  await page
+    .getByLabel('Unidad de las calorías', { exact: true })
+    .selectOption({ label: 'unidad' });
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page).toHaveURL(/\/productos\/mis-productos$/);
+  await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+}
+
+async function createList(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Nueva lista', exact: true }).click();
+  await page.getByLabel('Nombre de la lista').fill(name);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByRole('link', { name: `Abrir lista “${name}”` })).toBeVisible();
+}
+
+async function openList(page: Page, name: string): Promise<void> {
+  await page.getByRole('link', { name: `Abrir lista “${name}”` }).click();
+  await expect(page).toHaveURL(/\/listas\/[^/]+$/);
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+}
+
+async function openAddPanel(page: Page) {
+  await page.getByRole('button', { name: 'Añadir productos', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Añadir productos' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function addBaseProductFromPanel(page: Page, productName: string) {
+  const dialog = page.getByRole('dialog', { name: 'Añadir productos' });
+  await dialog
+    .getByRole('button', { name: `Añadir “${productName}” a la lista`, exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: `Quitar “${productName}” de la lista` }),
+  ).toBeAttached();
+}
+
+async function filterPanelByCategory(
+  page: Page,
+  currentTrigger: string,
+  category: string,
+): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Añadir productos' });
+  await dialog.getByRole('button', { name: currentTrigger, exact: true }).click();
+  const categoryDialog = page.getByRole('dialog', { name: 'Categoría' });
+  await expect(categoryDialog).toBeVisible();
+  await categoryDialog.getByRole('radio', { name: category }).click();
+  await expect(categoryDialog).toHaveCount(0);
 }
 
 async function auditAccessibility(page: Page): Promise<void> {
@@ -371,5 +439,205 @@ test.describe('Productos propios', () => {
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await expect(page).toHaveURL(/\/productos\/mis-productos$/);
     await expect(page.getByText('Todavía no tienes productos propios')).toBeVisible();
+  });
+
+  test('filtra Mis productos por categoría y quita el filtro', async ({ page, context }) => {
+    await registerAndLogin(page, context, 'filtro-propios');
+    await openOwnProducts(page);
+    const dairyName = uniqueName('Producto lácteo');
+    const bakeryName = uniqueName('Producto panadería');
+    await createOwnProduct(page, dairyName, 'Lácteos');
+    await createOwnProduct(page, bakeryName, 'Panadería');
+
+    await page.getByRole('button', { name: 'Categoría', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Categoría' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Lácteos' }).click();
+
+    await expect(page.getByRole('listitem').filter({ hasText: dairyName })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: bakeryName })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Categoría: Lácteos', exact: true }).click();
+    const reopened = page.getByRole('dialog', { name: 'Categoría' });
+    await reopened.getByRole('radio', { name: 'Todas las categorías' }).click();
+
+    await expect(page.getByRole('listitem').filter({ hasText: dairyName })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: bakeryName })).toBeVisible();
+  });
+});
+
+test.describe('Listas e ítems', () => {
+  test('crea una lista vacía y añade productos base y propios desde el panel con búsqueda y filtro', async ({
+    page,
+    context,
+  }) => {
+    await registerAndLogin(page, context, 'lista-items');
+    const ownName = uniqueName('Yogur casero');
+    await openOwnProducts(page);
+    await createOwnProduct(page, ownName, 'Lácteos');
+    await page.getByRole('button', { name: 'Listas', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Mis listas' })).toBeVisible();
+
+    const listName = uniqueName('Compra completa');
+    await createList(page, listName);
+    await openList(page, listName);
+    await expect(page.getByText('Esta lista está vacía')).toBeVisible();
+    await expect(
+      page.getByText('Añade productos del catálogo base o de tus productos.'),
+    ).toBeVisible();
+
+    const dialog = await openAddPanel(page);
+    await expect(dialog.getByText('Leche entera', { exact: true })).toBeVisible();
+    await dialog.getByLabel('Buscar por nombre').fill('Leche');
+    await dialog.getByRole('button', { name: 'Buscar', exact: true }).click();
+    await expect(dialog.getByText('Leche entera', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Pan de molde', { exact: true })).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Limpiar búsqueda', exact: true }).click();
+    await expect(dialog.getByText('Pan de molde', { exact: true })).toBeVisible();
+    await filterPanelByCategory(page, 'Categoría', 'Lácteos');
+    await expect(dialog.getByText('Leche entera', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Pan de molde', { exact: true })).toHaveCount(0);
+    await addBaseProductFromPanel(page, 'Leche entera');
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('tab', { name: 'Mis productos', exact: true }).click();
+    await expect(dialog.getByText(ownName, { exact: true })).toBeVisible();
+    await filterPanelByCategory(page, 'Categoría', 'Lácteos');
+    await expect(dialog.getByText(ownName, { exact: true })).toBeVisible();
+    await dialog
+      .getByRole('button', { name: `Añadir “${ownName}” a la lista`, exact: true })
+      .click();
+    await expect(dialog).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `Quitar “${ownName}” de la lista` }),
+    ).toBeAttached();
+
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Añadir productos' })).toHaveCount(0);
+    const rows = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('button', { name: /^Quitar / }) });
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByText('Pendiente', { exact: true })).toHaveCount(2);
+    await auditAccessibility(page);
+  });
+
+  test('añade dos veces el mismo producto, marca como comprado, pliega los comprados y quita un ítem', async ({
+    page,
+    context,
+  }) => {
+    await registerAndLogin(page, context, 'marcar-quitar');
+    const listName = uniqueName('Compra marcada');
+    await createList(page, listName);
+    await openList(page, listName);
+
+    const dialog = await openAddPanel(page);
+    await dialog.getByText('Leche entera', { exact: true }).waitFor();
+    await addBaseProductFromPanel(page, 'Leche entera');
+    const addButton = dialog.getByRole('button', {
+      name: 'Añadir “Leche entera” a la lista',
+      exact: true,
+    });
+    await expect(addButton).not.toHaveAttribute('aria-disabled', 'true');
+    await addButton.click();
+    await expect(
+      dialog.getByText('Este producto ya está en la lista.', { exact: true }),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Quitar “Leche entera” de la lista' }),
+    ).toHaveCount(1);
+
+    const item = page.getByRole('listitem').filter({ hasText: 'Leche entera' });
+    await expect(item.getByText('Pendiente', { exact: true })).toBeVisible();
+    await item.getByRole('button', { name: 'Marcar como comprado', exact: true }).click();
+    await expect(item.getByText('Comprado', { exact: true })).toBeVisible();
+    const divider = page.getByRole('button', { name: 'Ocultar elementos marcados', exact: true });
+    await expect(divider).toHaveAttribute('aria-expanded', 'true');
+
+    await divider.click();
+    await expect(
+      page.getByRole('button', { name: 'Mostrar elementos marcados', exact: true }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText('Leche entera', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Mostrar elementos marcados', exact: true }).click();
+    await expect(page.getByText('Leche entera', { exact: true })).toBeVisible();
+    await auditAccessibility(page);
+
+    await page
+      .getByRole('button', { name: 'Quitar “Leche entera” de la lista', exact: true })
+      .click();
+    await expect(page.getByText('Esta lista está vacía')).toBeVisible();
+  });
+
+  test('edita un producto propio después de añadirlo y el ítem conserva su nombre', async ({
+    page,
+    context,
+  }) => {
+    await registerAndLogin(page, context, 'nombre-snapshot');
+    const ownName = uniqueName('Leche de casa');
+    const renamed = uniqueName('Leche renombrada');
+    await openOwnProducts(page);
+    await createOwnProduct(page, ownName, 'Lácteos');
+    await page.getByRole('button', { name: 'Listas', exact: true }).click();
+
+    const listName = uniqueName('Compra snapshot');
+    await createList(page, listName);
+    await openList(page, listName);
+    const dialog = await openAddPanel(page);
+    await dialog.getByRole('tab', { name: 'Mis productos', exact: true }).click();
+    await expect(dialog.getByText(ownName, { exact: true })).toBeVisible();
+    await dialog
+      .getByRole('button', { name: `Añadir “${ownName}” a la lista`, exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: `Quitar “${ownName}” de la lista` }),
+    ).toBeAttached();
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(page.getByText(ownName, { exact: true })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Volver a mis listas' }).click();
+    await page.getByRole('button', { name: 'Productos', exact: true }).click();
+    await page.getByRole('link', { name: 'Mis productos', exact: true }).click();
+    await page.getByRole('button', { name: `Editar “${ownName}”`, exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Editar producto propio' })).toBeVisible();
+    await page.getByLabel('Nombre', { exact: true }).fill(renamed);
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page).toHaveURL(/\/productos\/mis-productos$/);
+    await expect(page.getByRole('listitem').filter({ hasText: renamed })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Listas', exact: true }).click();
+    await openList(page, listName);
+    await expect(page.getByText(ownName, { exact: true })).toBeVisible();
+    await expect(page.getByText(renamed, { exact: true })).toHaveCount(0);
+  });
+
+  test('borra una lista con ítems y su dirección deja de existir', async ({ page, context }) => {
+    await registerAndLogin(page, context, 'borrar-lista');
+    const listName = uniqueName('Lista para borrar');
+    await createList(page, listName);
+    await openList(page, listName);
+    const listUrl = page.url();
+    const dialog = await openAddPanel(page);
+    await dialog.getByText('Leche entera', { exact: true }).waitFor();
+    await addBaseProductFromPanel(page, 'Leche entera');
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(page.getByText('Leche entera', { exact: true })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Volver a mis listas' }).click();
+    await expect(page.getByRole('heading', { name: 'Mis listas' })).toBeVisible();
+    await page.getByRole('button', { name: `Borrar lista “${listName}”`, exact: true }).click();
+    const confirm = page.getByRole('dialog', { name: `¿Borrar “${listName}”?` });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Borrar lista', exact: true }).click();
+    await expect(page.getByText(listName, { exact: true })).toHaveCount(0);
+
+    await page.goto(listUrl);
+    await expect(page).toHaveURL(/\/listas$/);
+    await expect(
+      page.getByText('No se ha encontrado la lista. Puede que se haya borrado.', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: listName })).toHaveCount(0);
   });
 });
