@@ -71,17 +71,18 @@ class ListItemRepositoryIntegrationIT {
     ShoppingList list = shoppingListRepository.saveAndFlush(buildList());
     Instant base = Instant.parse("2026-01-01T10:00:00Z");
     ListItem pendingLater = repository.saveAndFlush(buildItem(list.getId(), false, "Leche tarde"));
+    setCreatedAt(pendingLater, base.plusSeconds(20));
     ListItem purchasedEarlier =
         repository.saveAndFlush(buildItem(list.getId(), true, "Pan pronto"));
+    setCreatedAt(purchasedEarlier, base);
     ListItem pendingEarlier =
         repository.saveAndFlush(buildItem(list.getId(), false, "Huevos pronto"));
-    ListItem pendingTie = repository.saveAndFlush(buildItem(list.getId(), false, "Leche empate"));
-    ListItem purchasedLater = repository.saveAndFlush(buildItem(list.getId(), true, "Pan tarde"));
-    setCreatedAt(pendingLater, base.plusSeconds(20));
-    setCreatedAt(purchasedEarlier, base);
     setCreatedAt(pendingEarlier, base.plusSeconds(10));
+    ListItem pendingTie = repository.saveAndFlush(buildItem(list.getId(), false, "Leche empate"));
     setCreatedAt(pendingTie, base.plusSeconds(10));
+    ListItem purchasedLater = repository.saveAndFlush(buildItem(list.getId(), true, "Pan tarde"));
     setCreatedAt(purchasedLater, base.plusSeconds(5));
+    assertThat(pendingEarlier.getId()).isLessThan(pendingTie.getId());
 
     List<ListItem> items =
         repository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(list.getId());
