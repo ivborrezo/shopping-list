@@ -171,6 +171,80 @@ describe('i18n', () => {
     }
   });
 
+  it('incluye las claves del detalle de lista, panel y errores de ítems en los tres idiomas', () => {
+    const keys: Array<keyof typeof es> = [
+      'lists.open',
+      'listDetail.back',
+      'listDetail.empty.title',
+      'listDetail.empty.body',
+      'listDetail.add.open',
+      'listDetail.add.close',
+      'listDetail.add.action',
+      'listDetail.purchased.hide',
+      'listDetail.purchased.show',
+      'listDetail.item.toggle',
+      'listDetail.item.purchased',
+      'listDetail.item.pending',
+      'listDetail.item.remove',
+      'listDetail.loadError',
+      'listDetail.item.toggleError',
+      'listDetail.item.removeError',
+      'error.itemNotFound',
+      'error.itemAlreadyInList',
+      'error.productUnavailable',
+      'error.catalogUnavailable',
+    ];
+    for (const locale of [es, en, eu]) {
+      for (const key of keys) {
+        expect(locale[key], key).toBeTypeOf('string');
+        expect(locale[key].trim(), key).not.toBe('');
+      }
+      expect(locale['listDetail.item.toggle']).toContain('{{nombre}}');
+    }
+  });
+
+  it('traduce todos los códigos de error a claves con texto en los tres idiomas', async () => {
+    const codes = [
+      'UNAUTHENTICATED',
+      'OWNER_MISMATCH',
+      'ACCESS_DENIED',
+      'RATE_LIMIT_EXCEEDED',
+      'SERVICE_UNAVAILABLE',
+      'PRODUCT_SERVICE_UNAVAILABLE',
+      'VALIDATION_FAILED',
+      'NAME_REQUIRED',
+      'DEFAULT_UNIT_REQUIRED',
+      'CALORIES_PER_REQUIRED',
+      'INVALID_CATEGORY',
+      'INVALID_BASE_PRODUCT',
+      'INVALID_PRODUCT_REFERENCE',
+      'DUPLICATE_LIST_ITEM',
+      'LIST_NOT_FOUND',
+      'LIST_ITEM_NOT_FOUND',
+      'USER_PRODUCT_NOT_FOUND',
+      'CATEGORY_NOT_FOUND',
+      'INTERNAL_ERROR',
+    ] as const;
+    const { ERROR_MESSAGE_KEYS } = await import('../api/errors');
+    const enValues = new Map<string, string>();
+    for (const language of ['es', 'en', 'eu'] as const) {
+      await initI18n(language);
+      for (const code of codes) {
+        const key = ERROR_MESSAGE_KEYS[code];
+        expect(key, code).toBeDefined();
+        const translated = i18n.t(key);
+        expect(translated, `${language}:${code}`).not.toBe(key);
+        expect(translated.trim(), `${language}:${code}`).not.toBe('');
+        if (language === 'en') {
+          enValues.set(code, translated);
+        }
+      }
+    }
+    await initI18n('es');
+    expect(i18n.t('error.itemAlreadyInList')).toBe('Este producto ya está en la lista.');
+    expect(i18n.t('error.forbidden')).not.toBe(enValues.get('OWNER_MISMATCH'));
+  });
+
   it('muestra en inglés una clave ausente en el idioma activo', async () => {
     await initI18n('es');
     i18n.addResource('en', 'translation', 'test.fallbackOnly', 'Fallback in English');

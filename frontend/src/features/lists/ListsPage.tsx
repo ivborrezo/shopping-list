@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router';
 import { ApiError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
 import type { ShoppingListSummary } from '../../api/types';
@@ -11,8 +12,25 @@ import { describeListError, useLists, type ListErrorPresentation } from './useLi
 
 type FormState = { kind: 'create' } | { kind: 'rename'; list: ShoppingListSummary } | null;
 
+interface ListRouteNotice {
+  messageKey: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function readRouteNotice(state: unknown): ListRouteNotice | null {
+  if (!isRecord(state) || !isRecord(state.listNotice)) {
+    return null;
+  }
+  const messageKey = state.listNotice.messageKey;
+  return typeof messageKey === 'string' ? { messageKey } : null;
+}
+
 export function ListsPage() {
   const { t } = useTranslation();
+  const location = useLocation();
   const { expireSession } = useSession();
   const { isDesktop, setFocusedSection } = useLayout();
   const {
@@ -31,6 +49,9 @@ export function ListsPage() {
   const [deletingList, setDeletingList] = useState<ShoppingListSummary | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ListErrorPresentation | null>(null);
+  const [dismissedNoticeKey, setDismissedNoticeKey] = useState<string | null>(null);
+  const routeNotice = readRouteNotice(location.state);
+  const notice = dismissedNoticeKey === location.key ? null : routeNotice;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const formOpenerRef = useRef<HTMLElement | null>(null);
   const formCloseIntentRef = useRef<'cancel' | 'success' | null>(null);
@@ -241,6 +262,22 @@ export function ListsPage() {
         />
       )}
 
+      {notice && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-start justify-between gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          <p>{t(notice.messageKey)}</p>
+          <button
+            type="button"
+            onClick={() => setDismissedNoticeKey(location.key)}
+            className="rounded border border-slate-300 px-2 py-1 text-slate-900"
+          >
+            {t('common.dismissNotice')}
+          </button>
+        </div>
+      )}
+
       {initialLoading ? (
         <p role="status" className="text-slate-700">
           {t('lists.loading')}
@@ -276,6 +313,12 @@ export function ListsPage() {
               >
                 <span className="text-slate-900">{list.name}</span>
                 <div className="flex gap-2">
+                  <Link
+                    to={`/listas/${encodeURIComponent(list.id)}`}
+                    className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
+                  >
+                    {t('lists.open', { nombre: list.name })}
+                  </Link>
                   <button
                     type="button"
                     onClick={(event) => openForm(event.currentTarget, { kind: 'rename', list })}

@@ -640,6 +640,32 @@ describe('CatalogPage', () => {
     expect(header(requests[1]!.init, 'Accept-Language')).toBe('en');
   });
 
+  it('muestra los textos y los avisos de error en otro idioma sin texto del servidor', async () => {
+    await changeLanguage('en');
+    catalogFetch((url) => {
+      if (url.pathname === '/base-products') {
+        return problem({
+          status: 429,
+          code: 'RATE_LIMIT_EXCEEDED',
+          detail: 'server detail that must be hidden',
+        });
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+
+    expect(await screen.findByRole('heading', { name: 'Base catalog' })).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'You have made too many requests in a short time. Wait a moment and try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('server detail that must be hidden')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Error ID:/)).not.toBeInTheDocument();
+  });
+
   it('anuncia resultados en una región aria-live y es accesible', async () => {
     const user = userEvent.setup();
     catalogFetch((url) => {

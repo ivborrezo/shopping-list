@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { registrationUrl, recoveryUrl } from '../api/session';
 import { ListsPage } from '../features/lists/ListsPage';
+import { ListDetailPage } from '../features/lists/ListDetailPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
 import { OwnProductForm } from '../features/own-products/OwnProductForm';
 import { OwnProductsLayout } from '../features/own-products/OwnProductsLayout';
@@ -40,6 +41,25 @@ function productFormFromPath(pathname: string): ProductFormRoute | null {
   return null;
 }
 
+function listDetailFromPath(pathname: string): { id: string } | null {
+  const normalized = normalizePath(pathname);
+  const match = /^\/listas\/([^/]+)$/.exec(normalized);
+  if (!match?.[1]) {
+    return null;
+  }
+  let id = match[1];
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  return { id };
+}
+
+function isListDetailPath(pathname: string): boolean {
+  return listDetailFromPath(pathname) !== null;
+}
+
 function isOwnProductsPath(pathname: string): boolean {
   const normalized = normalizePath(pathname);
   return normalized === '/productos/mis-productos' || productFormFromPath(normalized) !== null;
@@ -47,7 +67,7 @@ function isOwnProductsPath(pathname: string): boolean {
 
 function sectionFromPath(pathname: string): Section | null {
   const normalized = normalizePath(pathname);
-  if (normalized === '/listas') {
+  if (normalized === '/listas' || isListDetailPath(normalized)) {
     return 'lists';
   }
   if (normalized === '/productos/catalogo' || isOwnProductsPath(normalized)) {
@@ -299,6 +319,7 @@ export function AppShell() {
   const currentSection = sectionFromPath(location.pathname);
   const ownProductsPath = isOwnProductsPath(location.pathname);
   const productFormRoute = productFormFromPath(location.pathname);
+  const listDetailRoute = listDetailFromPath(location.pathname);
 
   const swipeHandlers = useSwipeGesture({
     enabled: !isDesktop,
@@ -337,7 +358,13 @@ export function AppShell() {
   const showDesktopSidebar = isDesktop && !desktopMenuCollapsed;
   const showDesktopPanels = isDesktop && currentSection !== null;
   const effectiveFocusedSection =
-    focusedSection !== null ? focusedSection : productFormRoute !== null ? 'products' : null;
+    focusedSection !== null
+      ? focusedSection
+      : listDetailRoute !== null
+        ? 'lists'
+        : productFormRoute !== null
+          ? 'products'
+          : null;
   const listsVisible =
     effectiveFocusedSection !== null ? effectiveFocusedSection === 'lists' : listsPanelOpen;
   const productsVisible =
@@ -442,7 +469,11 @@ export function AppShell() {
                     label={t('shell.section.lists')}
                     onClose={() => closePanel('lists')}
                   >
-                    <ListsPage />
+                    {listDetailRoute !== null ? (
+                      <ListDetailPage listId={listDetailRoute.id} />
+                    ) : (
+                      <ListsPage />
+                    )}
                   </SectionPanel>
                 )}
                 {productsVisible && (

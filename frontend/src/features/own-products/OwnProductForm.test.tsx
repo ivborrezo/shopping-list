@@ -739,6 +739,118 @@ describe('OwnProductForm', () => {
     },
   );
 
+  it('muestra los textos del formulario en los tres idiomas', async () => {
+    formFetch(() => undefined);
+    renderWithProviders({ initialEntries: ['/productos/mis-productos/nuevo'] });
+    await screen.findByRole('heading', { name: 'Nuevo producto propio' });
+
+    await changeLanguage('en');
+    expect(await screen.findByRole('heading', { name: 'New own product' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+
+    await changeLanguage('eu');
+    expect(
+      await screen.findByRole('heading', { name: 'Produktu propio berria' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Izena')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gorde' })).toBeInTheDocument();
+  });
+
+  it('muestra el aviso de límite de peticiones y el genérico con correlación sin reintentar', async () => {
+    const user = userEvent.setup();
+    let postCalls = 0;
+    formFetch((url, init) => {
+      if (url.pathname === '/user-products' && init.method === 'POST') {
+        postCalls += 1;
+        if (postCalls === 1) {
+          return problem({
+            status: 429,
+            code: 'RATE_LIMIT_EXCEEDED',
+            detail: 'server detail that must be hidden',
+          });
+        }
+        return problem({
+          status: 500,
+          code: 'INTERNAL_ERROR',
+          correlationId: 'correlacion-formulario',
+        });
+      }
+      return undefined;
+    });
+    renderWithProviders({ initialEntries: ['/productos/mis-productos/nuevo'] });
+    await fillRequiredFields(user, 'Producto con error');
+
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText(
+        'Has hecho demasiadas peticiones en poco tiempo. Espera un momento y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('server detail that must be hidden')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Producto con error');
+    expect(postCalls).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText('Ha ocurrido un error inesperado. Vuelve a intentarlo más tarde.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Identificador del error: correlacion-formulario')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Producto con error');
+    expect(postCalls).toBe(2);
+  });
+
+  it('un 401 al cargar el producto muestra la sesión caducada y hace una sola petición', async () => {
+    const fetchMock = formFetch((url, init) => {
+      if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && init.method === 'GET') {
+        return problem({ status: 401, code: 'UNAUTHENTICATED' });
+      }
+      return undefined;
+    });
+    renderWithProviders({
+      initialEntries: [`/productos/mis-productos/${USER_PRODUCT_MILK.id}`],
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tu sesión ha caducado' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Editar producto propio' }),
+    ).not.toBeInTheDocument();
+    expect(requests(fetchMock, 'GET', `/user-products/${USER_PRODUCT_MILK.id}`)).toHaveLength(1);
+  });
+
+  it('muestra el error de red al cargar la edición sin correlación y permite reintentar', async () => {
+    let loadCalls = 0;
+    formFetch((url, init) => {
+      if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && init.method === 'GET') {
+        loadCalls += 1;
+        if (loadCalls === 1) {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return json(USER_PRODUCT_MILK);
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderWithProviders({
+      initialEntries: [`/productos/mis-productos/${USER_PRODUCT_MILK.id}`],
+    });
+
+    expect(
+      await screen.findByText(
+        'No se ha podido contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+    expect(loadCalls).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+
+    expect(await screen.findByLabelText('Nombre')).toHaveValue(USER_PRODUCT_MILK.name);
+    expect(loadCalls).toBe(2);
+  });
+
   it('un 401 al guardar cierra el formulario, no guarda, hace una sola petición y muestra la sesión caducada', async () => {
     const user = userEvent.setup();
     const fetchMock = formFetch((url, init) => {

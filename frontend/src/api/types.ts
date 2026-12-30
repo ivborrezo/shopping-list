@@ -20,6 +20,7 @@ export interface ListItem {
   productType: ProductType;
   displayName: string;
   purchased: boolean;
+  addedAt: string;
 }
 
 export interface ShoppingListSummary {
@@ -32,6 +33,15 @@ export interface ShoppingListSummary {
 
 export interface ShoppingList extends ShoppingListSummary {
   items: ListItem[];
+}
+
+export interface AddListItemRequest {
+  productId: string;
+  productType: ProductType;
+}
+
+export interface UpdateListItemPurchasedRequest {
+  purchased: boolean;
 }
 
 export interface ListPage {

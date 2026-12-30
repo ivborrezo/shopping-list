@@ -145,6 +145,7 @@ class ListItemControllerIntegrationIT {
     assertThat(created.productType()).isEqualTo(ProductType.BASE);
     assertThat(created.displayName()).isEqualTo("Leche");
     assertThat(created.purchased()).isFalse();
+    assertThat(created.addedAt()).isNotNull();
     assertThat(result.getResponse().getHeader("Location"))
         .isEqualTo("/lists/" + list.getPublicId() + "/items/" + created.id());
 
@@ -395,6 +396,7 @@ class ListItemControllerIntegrationIT {
     assertThat(updated.id()).isEqualTo(item.getPublicId());
     assertThat(updated.displayName()).isEqualTo("Leche");
     assertThat(updated.purchased()).isTrue();
+    assertThat(updated.addedAt()).isNotNull();
 
     entityManager.flush();
     entityManager.clear();

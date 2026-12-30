@@ -593,6 +593,66 @@ describe('OwnProductsPage', () => {
     });
   });
 
+  it('muestra los textos en inglés y el aviso de límite de peticiones sin reintentar automáticamente', async () => {
+    await changeLanguage('en');
+    let calls = 0;
+    ownProductsFetch((url, init) => {
+      if (url.pathname === '/user-products' && init.method === 'GET') {
+        calls += 1;
+        if (calls === 1) {
+          return problem({
+            status: 429,
+            code: 'RATE_LIMIT_EXCEEDED',
+            detail: 'server detail that must be hidden',
+          });
+        }
+        return userProductPageResponse([USER_PRODUCT_MILK]);
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/productos/mis-productos'] });
+
+    expect(await screen.findByRole('heading', { name: 'My products' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New product' })).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'You have made too many requests in a short time. Wait a moment and try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('server detail that must be hidden')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Error ID:/)).not.toBeInTheDocument();
+    expect(calls).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(USER_PRODUCT_MILK.name)).toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it('muestra el aviso de error de red al cargar sin identificador de correlación', async () => {
+    let calls = 0;
+    ownProductsFetch((url, init) => {
+      if (url.pathname === '/user-products' && init.method === 'GET') {
+        calls += 1;
+        if (calls === 1) {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return userProductPageResponse([USER_PRODUCT_MILK]);
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/mis-productos'] });
+
+    expect(
+      await screen.findByText(
+        'No se ha podido contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+    expect(calls).toBe(1);
+  });
+
   it('un 401 al cargar los productos muestra la sesión caducada', async () => {
     ownProductsFetch((url, init) => {
       if (url.pathname === '/user-products' && init.method === 'GET') {

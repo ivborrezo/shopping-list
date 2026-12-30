@@ -156,6 +156,32 @@ describe('ListsPage', () => {
     expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
   });
 
+  it('cada lista tiene la acción de abrir con su nombre y dirección, y conserva renombrar y borrar', async () => {
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1, LIST_2]);
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    for (const [index, list] of [LIST_1, LIST_2].entries()) {
+      const row = rows[index]!;
+      const openLink = within(row).getByRole('link', {
+        name: `Abrir lista “${list.name}”`,
+      });
+      expect(openLink).toHaveAttribute('href', `/listas/${list.id}`);
+      expect(within(row).getByRole('button', { name: 'Renombrar' })).toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: `Borrar lista “${list.name}”` }),
+      ).toBeInTheDocument();
+    }
+  });
+
   it('muestra las listas en el orden recibido y carga la página siguiente al pedirla', async () => {
     const fetchMock = listsFetch((url, init) => {
       if (url.pathname === '/lists' && init.method === 'GET') {
@@ -1058,6 +1084,66 @@ describe('ListsPage', () => {
     unmount();
 
     expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it('cambia los textos de la pantalla al idioma de la interfaz', async () => {
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderWithProviders({ initialEntries: ['/listas'] });
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+
+    await changeLanguage('en');
+    expect(await screen.findByRole('heading', { name: 'My lists' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New list' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open list “Compra semanal”' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete list “Compra semanal”' }),
+    ).toBeInTheDocument();
+
+    await changeLanguage('eu');
+    expect(await screen.findByRole('heading', { name: 'Nire zerrendak' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zerrenda berria' })).toBeInTheDocument();
+  });
+
+  it('muestra el aviso de límite de peticiones en inglés y sin texto del servidor', async () => {
+    await changeLanguage('en');
+    let calls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        calls += 1;
+        if (calls === 1) {
+          return problem({
+            status: 429,
+            code: 'RATE_LIMIT_EXCEEDED',
+            detail: 'server detail that must be hidden',
+          });
+        }
+        return listPageResponse([LIST_1]);
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+
+    expect(
+      await screen.findByText(
+        'You have made too many requests in a short time. Wait a moment and try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('server detail that must be hidden')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Error ID:/)).not.toBeInTheDocument();
+    expect(calls).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(LIST_1.name)).toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 
   it('es accesible con el formulario abierto y con un error de validación', async () => {
