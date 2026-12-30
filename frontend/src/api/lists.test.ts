@@ -3,7 +3,7 @@ import { changeLanguage } from '../i18n';
 import { json, problem } from '../test/fixtures/http';
 import { LIST_1, LIST_ITEM_MILK, shoppingList } from '../test/fixtures/lists';
 import { ApiError, errorMessageKey } from './errors';
-import { addListItem, deleteListItem, getList, markListItemPurchased } from './lists';
+import { addListItem, deleteListItem, getList, setListItemPurchased } from './lists';
 
 const FETCH_BASE = 'http://localhost:8080';
 
@@ -72,18 +72,21 @@ describe('listas e ítems', () => {
     });
   });
 
-  it('marca un ítem como comprado con purchased a true', async () => {
-    const purchased = { ...LIST_ITEM_MILK, purchased: true };
-    const fetchMock = setupFetch(json(purchased));
+  it.each([true, false])(
+    'actualiza el estado de compra del ítem con purchased a %s',
+    async (purchased) => {
+      const updated = { ...LIST_ITEM_MILK, purchased };
+      const fetchMock = setupFetch(json(updated));
 
-    const result = await markListItemPurchased(LIST_1.id, LIST_ITEM_MILK.id);
+      const result = await setListItemPurchased(LIST_1.id, LIST_ITEM_MILK.id, purchased);
 
-    expect(result).toEqual(purchased);
-    const request = requestOf(fetchMock);
-    expect(request.url).toBe(`${FETCH_BASE}/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}`);
-    expect(request.method).toBe('PATCH');
-    expect(request.body).toEqual({ purchased: true });
-  });
+      expect(result).toEqual(updated);
+      const request = requestOf(fetchMock);
+      expect(request.url).toBe(`${FETCH_BASE}/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}`);
+      expect(request.method).toBe('PATCH');
+      expect(request.body).toEqual({ purchased });
+    },
+  );
 
   it('quita un ítem de la lista', async () => {
     const fetchMock = setupFetch(new Response(null, { status: 204 }));

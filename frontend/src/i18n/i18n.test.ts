@@ -182,12 +182,12 @@ describe('i18n', () => {
       'listDetail.add.action',
       'listDetail.purchased.hide',
       'listDetail.purchased.show',
-      'listDetail.item.mark',
+      'listDetail.item.toggle',
       'listDetail.item.purchased',
       'listDetail.item.pending',
       'listDetail.item.remove',
       'listDetail.loadError',
-      'listDetail.item.markError',
+      'listDetail.item.toggleError',
       'listDetail.item.removeError',
       'error.itemNotFound',
       'error.itemAlreadyInList',
@@ -199,7 +199,7 @@ describe('i18n', () => {
         expect(locale[key], key).toBeTypeOf('string');
         expect(locale[key].trim(), key).not.toBe('');
       }
-      expect(locale['listDetail.item.mark']).toContain('{{nombre}}');
+      expect(locale['listDetail.item.toggle']).toContain('{{nombre}}');
     }
   });
 

@@ -124,9 +124,9 @@ describe('ListDetailPage', () => {
     expect(within(itemRow(LIST_ITEM_MILK.displayName)).getByText('Pendiente')).toBeInTheDocument();
     expect(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+        name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
       }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute('aria-pressed', 'false');
     expect(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
         name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
@@ -175,10 +175,10 @@ describe('ListDetailPage', () => {
     expect(rows[2]).toHaveTextContent(purchasedBread.displayName);
     expect(within(itemRow(purchasedMilk.displayName)).getByText('Comprado')).toBeInTheDocument();
     expect(
-      within(itemRow(purchasedMilk.displayName)).queryByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+      within(itemRow(purchasedMilk.displayName)).getByRole('button', {
+        name: `Comprado: “${purchasedMilk.displayName}”`,
       }),
-    ).not.toBeInTheDocument();
+    ).toHaveAttribute('aria-pressed', 'true');
 
     const divider = screen.getByRole('button', { name: 'Ocultar elementos marcados' });
     expect(divider).toHaveAttribute('aria-expanded', 'true');
@@ -200,7 +200,7 @@ describe('ListDetailPage', () => {
     expect(screen.getByText(purchasedBread.displayName)).toBeInTheDocument();
   });
 
-  it('al marcar un ítem envía purchased true, lo mueve al final de comprados sin volver a pedir la lista', async () => {
+  it('al marcar un ítem envía purchased true, lo recoloca por addedAt sin volver a pedir la lista y restaura el foco', async () => {
     const purchasedBread = { ...LIST_ITEM_BREAD, id: 'comprado-1', purchased: true };
     let resolvePatch: ((response: Response) => void) | undefined;
     const fetchMock = detailFetch((url, init) => {
@@ -221,13 +221,17 @@ describe('ListDetailPage', () => {
     renderDetail();
 
     await screen.findByText(LIST_ITEM_MILK.displayName);
-    const mark = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-      name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+    const toggleName = `Comprado: “${LIST_ITEM_MILK.displayName}”`;
+    const toggle = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+      name: toggleName,
     });
-    await user.click(mark);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
 
     expect(screen.getByText(LIST_ITEM_MILK.displayName)).toBeInTheDocument();
-    expect(mark).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', { name: toggleName }),
+    ).toHaveAttribute('aria-disabled', 'true');
     const patchRequests = requests(
       fetchMock,
       'PATCH',
@@ -243,15 +247,145 @@ describe('ListDetailPage', () => {
     });
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent(purchasedBread.displayName);
-    expect(rows[1]).toHaveTextContent(LIST_ITEM_MILK.displayName);
+    expect(rows[0]).toHaveTextContent(LIST_ITEM_MILK.displayName);
+    expect(rows[1]).toHaveTextContent(purchasedBread.displayName);
     expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Ocultar elementos marcados' })).toBeInTheDocument();
+    const movedToggle = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+      name: toggleName,
+    });
+    expect(movedToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(movedToggle).toHaveFocus();
+  });
+
+  it('al desmarcar un ítem envía purchased false, lo devuelve a pendientes por addedAt y restaura el foco', async () => {
+    const pendingEarly = makeListItem(1, {
+      id: 'pendiente-1',
+      displayName: 'Leche',
+      addedAt: '2026-01-01T10:00:00Z',
+    });
+    const purchasedMiddle = makeListItem(2, {
+      id: 'comprado-1',
+      displayName: 'Pan',
+      addedAt: '2026-01-01T10:01:00Z',
+      purchased: true,
+    });
+    const pendingLate = makeListItem(3, {
+      id: 'pendiente-3',
+      displayName: 'Huevos',
+      addedAt: '2026-01-01T10:02:00Z',
+    });
+    const fetchMock = detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, [pendingEarly, pendingLate, purchasedMiddle]));
+      }
+      if (
+        url.pathname === `/lists/${LIST_1.id}/items/${purchasedMiddle.id}` &&
+        init.method === 'PATCH'
+      ) {
+        return json({ ...purchasedMiddle, purchased: false });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByText(purchasedMiddle.displayName);
+    const toggleName = `Comprado: “${purchasedMiddle.displayName}”`;
+    const toggle = within(itemRow(purchasedMiddle.displayName)).getByRole('button', {
+      name: toggleName,
+    });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(toggle);
+
+    await waitFor(() => {
+      expect(
+        within(itemRow(purchasedMiddle.displayName)).getByText('Pendiente'),
+      ).toBeInTheDocument();
+    });
+    const patchRequests = requests(
+      fetchMock,
+      'PATCH',
+      `/lists/${LIST_1.id}/items/${purchasedMiddle.id}`,
+    );
+    expect(patchRequests).toHaveLength(1);
+    expect(requestBody(patchRequests[0]!)).toEqual({ purchased: false });
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(pendingEarly.displayName);
+    expect(rows[1]).toHaveTextContent(purchasedMiddle.displayName);
+    expect(rows[2]).toHaveTextContent(pendingLate.displayName);
     expect(
-      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
+      screen.queryByRole('button', { name: 'Ocultar elementos marcados' }),
+    ).not.toBeInTheDocument();
+    expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(1);
+    const movedToggle = within(itemRow(purchasedMiddle.displayName)).getByRole('button', {
+      name: toggleName,
+    });
+    expect(movedToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(movedToggle).toHaveFocus();
+  });
+
+  it('mantiene el orden recibido en los empates de addedAt al alternar un ítem', async () => {
+    const first = makeListItem(1, {
+      id: 'item-a',
+      displayName: 'A',
+      addedAt: '2026-01-01T10:00:00Z',
+    });
+    const second = makeListItem(2, {
+      id: 'item-b',
+      displayName: 'B',
+      addedAt: '2026-01-01T10:00:00Z',
+    });
+    const purchased = makeListItem(3, {
+      id: 'item-c',
+      displayName: 'C',
+      addedAt: '2026-01-01T10:00:00Z',
+      purchased: true,
+    });
+    detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, [first, second, purchased]));
+      }
+      if (url.pathname === `/lists/${LIST_1.id}/items/${first.id}` && init.method === 'PATCH') {
+        const purchasedValue =
+          typeof init.body === 'string'
+            ? (JSON.parse(init.body) as { purchased: boolean }).purchased
+            : false;
+        return json({ ...first, purchased: purchasedValue });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByText(first.displayName);
+    const toggle = within(itemRow(first.displayName)).getByRole('button', {
+      name: `Comprado: “${first.displayName}”`,
+    });
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(within(itemRow(first.displayName)).getByText('Comprado')).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      expect.stringContaining(second.displayName),
+      expect.stringContaining(first.displayName),
+      expect.stringContaining(purchased.displayName),
+    ]);
+
+    await user.click(
+      within(itemRow(first.displayName)).getByRole('button', {
+        name: `Comprado: “${first.displayName}”`,
       }),
-    ).toHaveFocus();
+    );
+    await waitFor(() => {
+      expect(within(itemRow(first.displayName)).getByText('Pendiente')).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      expect.stringContaining(first.displayName),
+      expect.stringContaining(second.displayName),
+      expect.stringContaining(purchased.displayName),
+    ]);
   });
 
   it('opera el divisor con teclado y solo apunta al listado cuando está desplegado', async () => {
@@ -369,7 +503,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+        name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
       }),
     );
 
@@ -383,12 +517,62 @@ describe('ListDetailPage', () => {
       within(row).getByText('Identificador del error: correlacion-marcar'),
     ).toBeInTheDocument();
     expect(within(row).getByText('Pendiente')).toBeInTheDocument();
+    expect(
+      within(row).getByRole('button', { name: `Comprado: “${LIST_ITEM_MILK.displayName}”` }),
+    ).toHaveAttribute('aria-pressed', 'false');
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(LIST_ITEM_MILK.displayName);
     expect(rows[1]).toHaveTextContent(LIST_ITEM_BREAD.displayName);
     expect(
       requests(fetchMock, 'PATCH', `/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}`),
     ).toHaveLength(1);
+    expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(1);
+  });
+
+  it('si falla el desmarcado conserva estado y posición y muestra el aviso junto al ítem', async () => {
+    const purchasedMilk = { ...LIST_ITEM_MILK, id: 'comprado-1', purchased: true };
+    const fetchMock = detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, [LIST_ITEM_BREAD, purchasedMilk]));
+      }
+      if (
+        url.pathname === `/lists/${LIST_1.id}/items/${purchasedMilk.id}` &&
+        init.method === 'PATCH'
+      ) {
+        return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByText(purchasedMilk.displayName);
+    await user.click(
+      within(itemRow(purchasedMilk.displayName)).getByRole('button', {
+        name: `Comprado: “${purchasedMilk.displayName}”`,
+      }),
+    );
+
+    const row = itemRow(purchasedMilk.displayName);
+    expect(
+      await within(row).findByText(
+        'El servicio no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).getByText('Comprado')).toBeInTheDocument();
+    expect(
+      within(row).getByRole('button', { name: `Comprado: “${purchasedMilk.displayName}”` }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(LIST_ITEM_BREAD.displayName);
+    expect(rows[1]).toHaveTextContent(purchasedMilk.displayName);
+    const patchRequests = requests(
+      fetchMock,
+      'PATCH',
+      `/lists/${LIST_1.id}/items/${purchasedMilk.id}`,
+    );
+    expect(patchRequests).toHaveLength(1);
+    expect(requestBody(patchRequests[0]!)).toEqual({ purchased: false });
     expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(1);
   });
 
@@ -491,7 +675,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+        name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
       }),
     );
 
@@ -539,7 +723,7 @@ describe('ListDetailPage', () => {
       await screen.findByText(LIST_ITEM_MILK.displayName);
       await user.click(
         within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-          name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+          name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
         }),
       );
 
@@ -594,7 +778,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     const mark = () =>
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+        name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
       });
     await user.click(mark());
 
@@ -715,7 +899,7 @@ describe('ListDetailPage', () => {
         return json(shoppingList(LIST_1, [LIST_ITEM_BREAD, purchased]));
       }
       if (url.pathname === `/lists/${LIST_1.id}/items` && init.method === 'POST') {
-        return json(LIST_ITEM_MILK, { status: 201 });
+        return json({ ...LIST_ITEM_MILK, addedAt: '2026-01-01T10:03:00Z' }, { status: 201 });
       }
       if (url.pathname === '/base-products' && init.method === 'GET') {
         return baseProductPageResponse([BASE_PRODUCT_MILK]);
@@ -788,7 +972,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
+        name: `Comprado: “${LIST_ITEM_MILK.displayName}”`,
       }),
     );
 
@@ -850,9 +1034,9 @@ describe('ListDetailPage', () => {
     expect(await screen.findByRole('link', { name: 'Back to my lists' })).toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: `Mark “${LIST_ITEM_MILK.displayName}” as purchased`,
+        name: `Purchased: “${LIST_ITEM_MILK.displayName}”`,
       }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByText(LIST_ITEM_MILK.displayName)).toBeInTheDocument();
   });

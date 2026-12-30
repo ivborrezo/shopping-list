@@ -33,6 +33,7 @@ export const LIST_ITEM_MILK: ListItem = {
   productType: 'BASE',
   displayName: 'Leche entera',
   purchased: false,
+  addedAt: '2026-01-01T10:00:00Z',
 };
 
 export const LIST_ITEM_BREAD: ListItem = {
@@ -41,6 +42,7 @@ export const LIST_ITEM_BREAD: ListItem = {
   productType: 'BASE',
   displayName: 'Pan de molde',
   purchased: false,
+  addedAt: '2026-01-01T10:01:00Z',
 };
 
 export const LIST_ITEM_OWN_MILK: ListItem = {
@@ -49,6 +51,7 @@ export const LIST_ITEM_OWN_MILK: ListItem = {
   productType: 'USER',
   displayName: 'Leche de casa',
   purchased: false,
+  addedAt: '2026-01-01T10:02:00Z',
 };
 
 export function makeListItem(index: number, overrides: Partial<ListItem> = {}): ListItem {
@@ -58,6 +61,7 @@ export function makeListItem(index: number, overrides: Partial<ListItem> = {}): 
     productType: 'BASE',
     displayName: `Producto ${index}`,
     purchased: false,
+    addedAt: new Date(Date.UTC(2026, 0, 1, 10, 0, index)).toISOString(),
     ...overrides,
   };
 }

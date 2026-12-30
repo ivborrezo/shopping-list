@@ -37,13 +37,15 @@ function ItemErrorNotice({ messageKey, correlationId, onDismiss }: ItemErrorNoti
 }
 
 type FocusRequest =
-  { id: number; kind: 'itemRemove'; itemId: string } | { id: number; kind: 'heading' };
+  | { id: number; kind: 'itemToggle'; itemId: string }
+  | { id: number; kind: 'itemRemove'; itemId: string }
+  | { id: number; kind: 'heading' };
 
 interface ListItemRowProps {
   item: ListItem;
-  pendingOperation: 'mark' | 'remove' | undefined;
+  pendingOperation: 'toggle' | 'remove' | undefined;
   error: { messageKey: string; correlationId: string | null } | undefined;
-  onMark: (item: ListItem) => void;
+  onToggle: (item: ListItem, purchased: boolean) => void;
   onRemove: (item: ListItem) => void;
   onDismissError: (itemId: string) => void;
 }
@@ -52,7 +54,7 @@ function ListItemRow({
   item,
   pendingOperation,
   error,
-  onMark,
+  onToggle,
   onRemove,
   onDismissError,
 }: ListItemRowProps) {
@@ -73,22 +75,21 @@ function ListItemRow({
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!item.purchased && (
-            <button
-              type="button"
-              data-action="mark"
-              aria-disabled={pendingOperation !== undefined || undefined}
-              aria-busy={pendingOperation === 'mark' || undefined}
-              onClick={() => {
-                if (pendingOperation === undefined) {
-                  onMark(item);
-                }
-              }}
-              className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
-            >
-              {t('listDetail.item.mark', { nombre: item.displayName })}
-            </button>
-          )}
+          <button
+            type="button"
+            data-action="toggle"
+            aria-pressed={item.purchased}
+            aria-disabled={pendingOperation !== undefined || undefined}
+            aria-busy={pendingOperation === 'toggle' || undefined}
+            onClick={() => {
+              if (pendingOperation === undefined) {
+                onToggle(item, !item.purchased);
+              }
+            }}
+            className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
+          >
+            {t('listDetail.item.toggle', { nombre: item.displayName })}
+          </button>
           <button
             type="button"
             data-action="remove"
@@ -129,7 +130,7 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     notice,
     reload,
     addItem,
-    markPurchased,
+    setPurchased,
     removeItem,
     dismissNotice,
     dismissItemError,
@@ -167,11 +168,14 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
       return;
     }
     handledFocusRequestRef.current = focusRequest.id;
-    if (focusRequest.kind === 'itemRemove') {
+    if (focusRequest.kind === 'itemRemove' || focusRequest.kind === 'itemToggle') {
+      const actionSelector = focusRequest.kind === 'itemRemove' ? 'remove' : 'toggle';
       const rows = sectionRef.current?.querySelectorAll<HTMLElement>('li[data-item-id]') ?? [];
       for (const row of rows) {
         if (row.dataset.itemId === focusRequest.itemId) {
-          const button = row.querySelector<HTMLButtonElement>('button[data-action="remove"]');
+          const button = row.querySelector<HTMLButtonElement>(
+            `button[data-action="${actionSelector}"]`,
+          );
           if (button) {
             button.focus({ preventScroll: true });
             return;
@@ -204,9 +208,9 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     ...(purchasedVisible ? purchasedItems.map((item) => item.id) : []),
   ];
 
-  const requestItemFocus = (itemId: string) => {
+  const requestItemFocus = (itemId: string, kind: 'itemToggle' | 'itemRemove') => {
     focusRequestCounterRef.current += 1;
-    setFocusRequest({ id: focusRequestCounterRef.current, kind: 'itemRemove', itemId });
+    setFocusRequest({ id: focusRequestCounterRef.current, kind, itemId });
   };
 
   const requestHeadingFocus = () => {
@@ -214,10 +218,10 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     setFocusRequest({ id: focusRequestCounterRef.current, kind: 'heading' });
   };
 
-  const handleMark = async (item: ListItem) => {
-    const succeeded = await markPurchased(item);
+  const handleToggle = async (item: ListItem, purchased: boolean) => {
+    const succeeded = await setPurchased(item, purchased);
     if (succeeded) {
-      requestItemFocus(item.id);
+      requestItemFocus(item.id, 'itemToggle');
     }
   };
 
@@ -232,7 +236,7 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     if (nextItemId === null) {
       requestHeadingFocus();
     } else {
-      requestItemFocus(nextItemId);
+      requestItemFocus(nextItemId, 'itemRemove');
     }
   };
 
@@ -299,8 +303,8 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
                       item={item}
                       pendingOperation={pending[item.id]}
                       error={itemErrors[item.id]}
-                      onMark={(target) => {
-                        void handleMark(target);
+                      onToggle={(target, purchased) => {
+                        void handleToggle(target, purchased);
                       }}
                       onRemove={(target) => {
                         void handleRemove(target);
@@ -336,8 +340,8 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
                       item={item}
                       pendingOperation={pending[item.id]}
                       error={itemErrors[item.id]}
-                      onMark={(target) => {
-                        void handleMark(target);
+                      onToggle={(target, purchased) => {
+                        void handleToggle(target, purchased);
                       }}
                       onRemove={(target) => {
                         void handleRemove(target);

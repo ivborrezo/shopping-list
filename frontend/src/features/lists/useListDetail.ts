@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, describeError, type ErrorPresentation } from '../../api/errors';
-import { deleteListItem, getList, markListItemPurchased } from '../../api/lists';
+import { deleteListItem, getList, setListItemPurchased } from '../../api/lists';
 import { isUnauthenticated } from '../../api/session';
 import type { ListItem, ShoppingList } from '../../api/types';
 import { useSession } from '../../app/session/useSession';
@@ -11,7 +11,7 @@ type LoadState =
   | { status: 'error'; error: unknown }
   | { status: 'ready'; list: ShoppingList };
 
-type ItemOperation = 'mark' | 'remove';
+type ItemOperation = 'toggle' | 'remove';
 
 function isAbortError(error: unknown): boolean {
   return (
@@ -33,6 +33,35 @@ function insertPendingItem(items: readonly ListItem[], item: ListItem): ListItem
   return [...items.slice(0, insertAt), item, ...items.slice(insertAt)];
 }
 
+function sortByGroupAndAddedAt(
+  items: readonly ListItem[],
+  receivedOrder: Readonly<Record<string, number>>,
+): ListItem[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => {
+      if (left.item.purchased !== right.item.purchased) {
+        return left.item.purchased ? 1 : -1;
+      }
+      const leftAddedAt = Date.parse(left.item.addedAt);
+      const rightAddedAt = Date.parse(right.item.addedAt);
+      if (
+        !Number.isNaN(leftAddedAt) &&
+        !Number.isNaN(rightAddedAt) &&
+        leftAddedAt !== rightAddedAt
+      ) {
+        return leftAddedAt - rightAddedAt;
+      }
+      const leftOrder = receivedOrder[left.item.id] ?? left.index;
+      const rightOrder = receivedOrder[right.item.id] ?? right.index;
+      if (leftOrder !== rightOrder) {
+        return leftOrder - rightOrder;
+      }
+      return left.index - right.index;
+    })
+    .map(({ item }) => item);
+}
+
 export function useListDetail(listId: string) {
   const navigate = useNavigate();
   const { expireSession } = useSession();
@@ -43,6 +72,8 @@ export function useListDetail(listId: string) {
   const [notice, setNotice] = useState<ErrorPresentation | null>(null);
   const pendingRef = useRef<Record<string, ItemOperation>>({});
   const mountedRef = useRef(true);
+  const receivedOrderRef = useRef<Record<string, number>>({});
+  const nextOrderRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -70,6 +101,12 @@ export function useListDetail(listId: string) {
     getList(listId, { signal: controller.signal })
       .then((list) => {
         if (active) {
+          const receivedOrder: Record<string, number> = {};
+          list.items.forEach((entry, index) => {
+            receivedOrder[entry.id] = index;
+          });
+          receivedOrderRef.current = receivedOrder;
+          nextOrderRef.current = list.items.length;
           setState({ status: 'ready', list });
         }
       })
@@ -120,6 +157,11 @@ export function useListDetail(listId: string) {
   }, []);
 
   const addItem = useCallback((item: ListItem) => {
+    receivedOrderRef.current = {
+      ...receivedOrderRef.current,
+      [item.id]: nextOrderRef.current,
+    };
+    nextOrderRef.current += 1;
     setState((current) => {
       if (current.status !== 'ready') {
         return current;
@@ -151,7 +193,7 @@ export function useListDetail(listId: string) {
         return;
       }
       const fallbackKey =
-        operation === 'mark' ? 'listDetail.item.markError' : 'listDetail.item.removeError';
+        operation === 'toggle' ? 'listDetail.item.toggleError' : 'listDetail.item.removeError';
       setItemErrors((current) => ({
         ...current,
         [itemId]: describeError(error, fallbackKey),
@@ -160,15 +202,15 @@ export function useListDetail(listId: string) {
     [dismissItemError, expireSession, goToListsWithNotFoundNotice, reload],
   );
 
-  const markPurchased = useCallback(
-    async (item: ListItem): Promise<boolean> => {
+  const setPurchased = useCallback(
+    async (item: ListItem, purchased: boolean): Promise<boolean> => {
       if (pendingRef.current[item.id] !== undefined) {
         return false;
       }
-      setItemPending(item.id, 'mark');
+      setItemPending(item.id, 'toggle');
       dismissItemError(item.id);
       try {
-        const updated = await markListItemPurchased(listId, item.id);
+        const updated = await setListItemPurchased(listId, item.id, purchased);
         if (!mountedRef.current) {
           return false;
         }
@@ -176,10 +218,15 @@ export function useListDetail(listId: string) {
           if (current.status !== 'ready') {
             return current;
           }
-          const remaining = current.list.items.filter((entry) => entry.id !== item.id);
+          const replaced = current.list.items.map((entry) =>
+            entry.id === item.id ? updated : entry,
+          );
           return {
             status: 'ready',
-            list: { ...current.list, items: [...remaining, updated] },
+            list: {
+              ...current.list,
+              items: sortByGroupAndAddedAt(replaced, receivedOrderRef.current),
+            },
           };
         });
         return true;
@@ -187,7 +234,7 @@ export function useListDetail(listId: string) {
         if (!mountedRef.current) {
           return false;
         }
-        handleItemOperationError(item.id, 'mark', error);
+        handleItemOperationError(item.id, 'toggle', error);
         return false;
       } finally {
         if (mountedRef.current) {
@@ -245,7 +292,7 @@ export function useListDetail(listId: string) {
     notice,
     reload,
     addItem,
-    markPurchased,
+    setPurchased,
     removeItem,
     dismissNotice,
     dismissItemError,

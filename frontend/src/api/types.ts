@@ -20,6 +20,7 @@ export interface ListItem {
   productType: ProductType;
   displayName: string;
   purchased: boolean;
+  addedAt: string;
 }
 
 export interface ShoppingListSummary {

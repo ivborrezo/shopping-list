@@ -51,8 +51,12 @@ export function addListItem(
   return httpClient.post<ListItem>(`/lists/${encodeURIComponent(listId)}/items`, body);
 }
 
-export function markListItemPurchased(listId: string, itemId: string): Promise<ListItem> {
-  const body: UpdateListItemPurchasedRequest = { purchased: true };
+export function setListItemPurchased(
+  listId: string,
+  itemId: string,
+  purchased: boolean,
+): Promise<ListItem> {
+  const body: UpdateListItemPurchasedRequest = { purchased };
   return httpClient.patch<ListItem>(
     `/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(itemId)}`,
     body,
