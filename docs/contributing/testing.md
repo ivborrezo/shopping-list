@@ -87,7 +87,7 @@ Vitest ejecuta los `*.test.ts(x)` y Playwright los `*.spec.ts`.
   Playwright con artefactos solo en fallo). El hook de pre-commit no ejecuta
   tests.
 - Lo que no tiene test automatizado (hook de pre-commit, workflow de CI,
-  documentación y pasada manual con lector de pantalla) se verifica con una
-  lista de comprobación manual.
+  documentación y pasada manual con lector de pantalla) se verifica
+  manualmente en cada cambio que lo afecta.
 
 Referencia: [ADR-010](../adr/ADR-010-politica-de-testing-tdd-vs-test-after.md).
