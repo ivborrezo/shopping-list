@@ -36,5 +36,11 @@ describe('describeError', () => {
       messageKey: 'error.network',
       correlationId: null,
     });
+    expect(
+      describeError(
+        new ApiError({ status: 404, code: 'USER_PRODUCT_NOT_FOUND', correlationId: 'corr-404' }),
+        'ownProducts.deleteError',
+      ),
+    ).toEqual({ messageKey: 'error.userProductNotFound', correlationId: null });
   });
 });

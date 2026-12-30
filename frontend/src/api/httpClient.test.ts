@@ -113,6 +113,7 @@ describe('HttpClient', () => {
       SERVICE_UNAVAILABLE: { status: 503, key: 'error.serviceUnavailable', showId: false },
       VALIDATION_FAILED: { status: 400, key: 'error.validation', showId: false },
       LIST_NOT_FOUND: { status: 404, key: 'error.listNotFound', showId: false },
+      USER_PRODUCT_NOT_FOUND: { status: 404, key: 'error.userProductNotFound', showId: false },
       INTERNAL_ERROR: { status: 500, key: 'error.generic', showId: true },
     };
     expect(ERROR_MESSAGE_KEYS).toEqual({
@@ -123,6 +124,7 @@ describe('HttpClient', () => {
       SERVICE_UNAVAILABLE: 'error.serviceUnavailable',
       VALIDATION_FAILED: 'error.validation',
       LIST_NOT_FOUND: 'error.listNotFound',
+      USER_PRODUCT_NOT_FOUND: 'error.userProductNotFound',
       INTERNAL_ERROR: 'error.generic',
     });
 

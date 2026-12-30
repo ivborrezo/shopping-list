@@ -455,6 +455,16 @@ paths:
         responde `404 USER_PRODUCT_NOT_FOUND`; si pertenece a otro usuario
         responde `403 OWNER_MISMATCH`. El propietario puede editar también sus
         productos inactivos, por ejemplo para reactivarlos.
+
+        Los campos se interpretan por su presencia en el body: un campo ausente
+        no se toca; un campo con `null` se vacía únicamente si es anulable
+        (`description`, `categoryId` y `calories`); un campo con valor se
+        actualiza. Enviar `null` en un campo no anulable (`name`, `defaultUnit`
+        o `caloriesPer`) responde `400 VALIDATION_FAILED`. `description: ""` y
+        `description: null` equivalen a vaciar la descripción. `shareWithListMembers`,
+        `shareWithFriends` e `isActive` mantienen su comportamiento: si llegan
+        con valor se actualizan y si llegan con `null` o ausentes no se tocan.
+        `basedOnBaseId` es inmutable y se ignora si se envía.
       parameters:
         - name: id
           in: path
@@ -1061,30 +1071,57 @@ components:
 
     UpdateUserProductRequest:
       type: object
+      description: >
+        Edición parcial. Un campo ausente no se toca; un campo con `null` se
+        vacía solo si es anulable (`description`, `categoryId` y `calories`);
+        un campo con valor se actualiza. `null` en un campo no anulable
+        (`name`, `defaultUnit` o `caloriesPer`) responde `400
+        VALIDATION_FAILED`. `description: ""` y `description: null` equivalen a
+        vaciar la descripción.
       properties:
         name:
           type: string
+          description: >
+            Si está presente, no puede ser `null`; el valor (incluido `""`) se
+            aplica al producto.
         description:
           type: string
           nullable: true
+          description: >
+            Si está presente, se actualiza con el valor; `null` o `""` vacían la
+            descripción.
         categoryId:
           type: string
           format: uuid
           nullable: true
+          description: >
+            Si está presente, se actualiza con el valor; `null` deja el producto
+            sin categoría.
         defaultUnit:
           $ref: '#/components/schemas/UnitEnum'
+          description: Si está presente, no puede ser `null`.
         calories:
           type: integer
           format: int32
           nullable: true
+          description: >
+            Si está presente, se actualiza con el valor; `null` vacía las
+            calorías.
         caloriesPer:
           $ref: '#/components/schemas/CaloriesPerEnum'
+          description: Si está presente, no puede ser `null`.
         shareWithListMembers:
           type: boolean
+          description: >
+            Si está presente con valor se actualiza; ausente o `null` no se toca.
         shareWithFriends:
           type: boolean
+          description: >
+            Si está presente con valor se actualiza; ausente o `null` no se toca.
         isActive:
           type: boolean
+          description: >
+            Si está presente con valor se actualiza; ausente o `null` no se toca.
         basedOnBaseId:
           type: string
           format: uuid

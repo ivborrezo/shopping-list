@@ -1,10 +1,10 @@
 import { render } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
 import { AppProviders } from '../app/App';
 import { routes } from '../app/router';
 
 export interface RenderWithProvidersOptions {
-  initialEntries?: string[];
+  initialEntries?: InitialEntry[];
 }
 
 export function renderWithProviders({ initialEntries = ['/'] }: RenderWithProvidersOptions = {}) {

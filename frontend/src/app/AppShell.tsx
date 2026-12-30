@@ -1,29 +1,100 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { registrationUrl, recoveryUrl } from '../api/session';
 import { ListsPage } from '../features/lists/ListsPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { OwnProductForm } from '../features/own-products/OwnProductForm';
+import { OwnProductsLayout } from '../features/own-products/OwnProductsLayout';
+import { OwnProductsPage } from '../features/own-products/OwnProductsPage';
 import { SessionGuard } from '../features/session/SessionGuard';
 import { useSession } from './session/useSession';
 import { useLayout, type Section } from './layout/LayoutProvider';
 import { useSwipeGesture } from './layout/useSwipeGesture';
 
+type ProductsView = 'catalog' | 'own';
+
+function normalizePath(pathname: string): string {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
+type ProductFormRoute = { kind: 'new' } | { kind: 'edit'; id: string };
+
+function productFormFromPath(pathname: string): ProductFormRoute | null {
+  const normalized = normalizePath(pathname);
+  if (normalized === '/productos/mis-productos/nuevo') {
+    return { kind: 'new' };
+  }
+  const match = /^\/productos\/mis-productos\/([^/]+)$/.exec(normalized);
+  if (match?.[1]) {
+    let id = match[1];
+    try {
+      id = decodeURIComponent(match[1]);
+    } catch {
+      return null;
+    }
+    return { kind: 'edit', id };
+  }
+  return null;
+}
+
+function isOwnProductsPath(pathname: string): boolean {
+  const normalized = normalizePath(pathname);
+  return normalized === '/productos/mis-productos' || productFormFromPath(normalized) !== null;
+}
+
 function sectionFromPath(pathname: string): Section | null {
-  const normalized = pathname.replace(/\/+$/, '') || '/';
+  const normalized = normalizePath(pathname);
   if (normalized === '/listas') {
     return 'lists';
   }
-  if (normalized === '/productos/catalogo') {
+  if (normalized === '/productos/catalogo' || isOwnProductsPath(normalized)) {
     return 'products';
   }
   return null;
 }
 
+function productsViewFromPath(pathname: string): ProductsView {
+  return isOwnProductsPath(pathname) ? 'own' : 'catalog';
+}
+
 function sectionPath(section: Section): string {
   return section === 'lists' ? '/listas' : '/productos/catalogo';
+}
+
+export function ProductsViewSwitch() {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const activeView = productsViewFromPath(location.pathname);
+  const views: Array<{ view: ProductsView; path: string; label: string }> = [
+    { view: 'catalog', path: '/productos/catalogo', label: t('shell.products.catalog') },
+    { view: 'own', path: '/productos/mis-productos', label: t('shell.products.own') },
+  ];
+
+  return (
+    <nav
+      aria-label={t('shell.section.products')}
+      className="mb-4 flex gap-4 border-b border-slate-200 pb-2"
+    >
+      {views.map(({ view, path, label }) => {
+        const active = view === activeView;
+        return (
+          <Link
+            key={view}
+            to={path}
+            aria-current={active ? 'page' : undefined}
+            className={
+              active ? 'font-medium text-slate-900 underline underline-offset-4' : 'text-slate-700'
+            }
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 function SidebarContent() {
@@ -226,6 +297,8 @@ export function AppShell() {
   }, [closeMobileMenu]);
 
   const currentSection = sectionFromPath(location.pathname);
+  const ownProductsPath = isOwnProductsPath(location.pathname);
+  const productFormRoute = productFormFromPath(location.pathname);
 
   const swipeHandlers = useSwipeGesture({
     enabled: !isDesktop,
@@ -263,9 +336,12 @@ export function AppShell() {
 
   const showDesktopSidebar = isDesktop && !desktopMenuCollapsed;
   const showDesktopPanels = isDesktop && currentSection !== null;
-  const listsVisible = focusedSection !== null ? focusedSection === 'lists' : listsPanelOpen;
+  const effectiveFocusedSection =
+    focusedSection !== null ? focusedSection : productFormRoute !== null ? 'products' : null;
+  const listsVisible =
+    effectiveFocusedSection !== null ? effectiveFocusedSection === 'lists' : listsPanelOpen;
   const productsVisible =
-    focusedSection !== null ? focusedSection === 'products' : productsPanelOpen;
+    effectiveFocusedSection !== null ? effectiveFocusedSection === 'products' : productsPanelOpen;
 
   const handleSectionClick = (section: Section) => {
     if (!isDesktop) {
@@ -375,7 +451,22 @@ export function AppShell() {
                     label={t('shell.section.products')}
                     onClose={() => closePanel('products')}
                   >
-                    <CatalogPage />
+                    <ProductsViewSwitch />
+                    {ownProductsPath ? (
+                      <OwnProductsLayout>
+                        {productFormRoute !== null ? (
+                          <OwnProductForm
+                            productId={
+                              productFormRoute.kind === 'edit' ? productFormRoute.id : undefined
+                            }
+                          />
+                        ) : (
+                          <OwnProductsPage />
+                        )}
+                      </OwnProductsLayout>
+                    ) : (
+                      <CatalogPage />
+                    )}
                   </SectionPanel>
                 )}
               </div>

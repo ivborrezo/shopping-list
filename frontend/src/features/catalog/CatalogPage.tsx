@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { describeError } from '../../api/errors';
 import { isUnauthenticated } from '../../api/session';
 import { CategorySelector } from '../../components/CategorySelector';
@@ -9,6 +10,7 @@ import { useCatalog } from './useCatalog';
 
 export function CatalogPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { expireSession } = useSession();
   const {
     searchInput,
@@ -190,9 +192,23 @@ export function CatalogPage() {
                 key={product.id}
                 ref={index === products.length - 1 ? lastItemRef : undefined}
                 tabIndex={index === products.length - 1 ? -1 : undefined}
-                className="rounded border border-slate-200 bg-white px-3 py-2 text-slate-900"
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white px-3 py-2 text-slate-900"
               >
-                {product.name}
+                <span>{product.name}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate('/productos/mis-productos/nuevo', {
+                      state: {
+                        baseProduct: product,
+                        from: '/productos/catalogo',
+                      },
+                    })
+                  }
+                  className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
+                >
+                  {t('catalog.createFromBase', { nombre: product.name })}
+                </button>
               </li>
             ))}
           </ul>

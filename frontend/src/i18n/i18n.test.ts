@@ -111,6 +111,66 @@ describe('i18n', () => {
     }
   });
 
+  it('incluye las claves de productos propios, formulario y unidades en los tres idiomas', () => {
+    const keys: Array<keyof typeof es> = [
+      'common.dismissNotice',
+      'shell.products.own',
+      'catalog.createFromBase',
+      'error.userProductNotFound',
+      'error.baseProductInvalid',
+      'unit.KG',
+      'unit.G',
+      'unit.L',
+      'unit.ML',
+      'unit.UNIT',
+      'unit.DOZEN',
+      'ownProducts.title',
+      'ownProducts.new',
+      'ownProducts.loading',
+      'ownProducts.empty.title',
+      'ownProducts.empty.filtered',
+      'ownProducts.edit',
+      'ownProducts.delete',
+      'ownProducts.loadError',
+      'ownProducts.deleteError',
+      'ownProducts.deleteDialog.title',
+      'ownProducts.deleteDialog.body',
+      'ownProducts.deleteDialog.confirm',
+      'ownProducts.deleteDialog.keep',
+      'ownProducts.created',
+      'ownProducts.created.open',
+      'productForm.createTitle',
+      'productForm.editTitle',
+      'productForm.name',
+      'productForm.description',
+      'productForm.category',
+      'productForm.categoryNone',
+      'productForm.defaultUnit',
+      'productForm.calories',
+      'productForm.caloriesPer',
+      'productForm.save',
+      'productForm.cancel',
+      'productForm.saveError',
+      'productForm.discard.title',
+      'productForm.discard.body',
+      'productForm.discard.confirm',
+      'productForm.discard.keep',
+      'productForm.categoryUnavailable',
+      'validation.name.required',
+      'validation.name.maxLength',
+      'validation.category.invalid',
+      'validation.defaultUnit.required',
+      'validation.caloriesPer.required',
+      'validation.calories.integer',
+    ];
+    for (const locale of [es, en, eu]) {
+      for (const key of keys) {
+        expect(locale[key], key).toBeTypeOf('string');
+        expect(locale[key].trim(), key).not.toBe('');
+      }
+    }
+  });
+
   it('muestra en inglés una clave ausente en el idioma activo', async () => {
     await initI18n('es');
     i18n.addResource('en', 'translation', 'test.fallbackOnly', 'Fallback in English');

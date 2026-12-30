@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n, { changeLanguage } from '../i18n';
 import type { Category } from '../api/types';
 import { expectNoAccessibilityViolations } from '../test/a11y';
-import { CATEGORY_DAIRY, categoryPageResponse, makeCategory } from '../test/fixtures/catalog';
+import {
+  CATEGORY_DAIRY,
+  CATEGORY_PRODUCE,
+  categoryPageResponse,
+  makeCategory,
+} from '../test/fixtures/catalog';
 import {
   internalErrorProblem,
   networkError,
@@ -218,6 +223,25 @@ describe('CategorySelector', () => {
 
     expect(onSelect).toHaveBeenLastCalledWith(null);
     expect(trigger).toHaveAccessibleName('Categoría');
+  });
+
+  it('muestra seleccionada una categoría recibida por identificador y nombre fuera de las páginas cargadas', async () => {
+    const user = userEvent.setup();
+    stubFetch(() => categoryPageResponse([CATEGORY_DAIRY]));
+
+    renderSelector({ initialValue: CATEGORY_PRODUCE });
+    const trigger = screen.getByRole('button', { name: 'Categoría: Frutas y verduras' });
+    await user.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+
+    expect(within(dialog).getByRole('radio', { name: 'Frutas y verduras' })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: 'Lácteos' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Todas las categorías' })).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Lácteos' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAccessibleName('Categoría: Lácteos');
   });
 
   it('usa la etiqueta configurable de la opción local', async () => {

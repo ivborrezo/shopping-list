@@ -22,6 +22,7 @@ export const ERROR_MESSAGE_KEYS = {
   SERVICE_UNAVAILABLE: 'error.serviceUnavailable',
   VALIDATION_FAILED: 'error.validation',
   LIST_NOT_FOUND: 'error.listNotFound',
+  USER_PRODUCT_NOT_FOUND: 'error.userProductNotFound',
   INTERNAL_ERROR: 'error.generic',
 } as const;
 
