@@ -44,18 +44,18 @@ Vitest ejecuta los `*.test.ts(x)` y Playwright los `*.spec.ts`.
 
 - **Vitest** como ejecutor, configurado en `frontend/vite.config.ts` con
   entorno **jsdom**; `npm test` ejecuta `vitest run`.
-- **React Testing Library** con **`@testing-library/jest-dom`**,
-  **`@testing-library/user-event`** y configuración común en
-  `frontend/src/test/setup.ts`.
+- **React Testing Library** con **`@testing-library/jest-dom`** y
+  **`@testing-library/user-event`**; `frontend/src/test/setup.ts` importa
+  `jest-dom` e inicializa i18n, y `user-event` se usa por test con
+  `userEvent.setup()`.
 - **`axe-core`** mediante un helper propio (`frontend/src/test/a11y.ts`) que
   desactiva las reglas dependientes del layout (como `color-contrast`).
 - Los ficheros se colocan junto al código que prueban con el sufijo
   `*.test.tsx` o `*.test.ts`.
 - Montaje por ruta real con `createMemoryRouter` y la tabla de rutas
   exportada (`frontend/src/app/router.tsx`), con los proveedores reales
-  (`frontend/src/test/renderWithProviders.tsx`) y `fetch` simulado con los
-  helpers de `frontend/src/test/fixtures/`; los fixtures están tipados en
-  `frontend/src/test/fixtures/`.
+  (`frontend/src/test/renderWithProviders.tsx`) y `fetch` simulado con
+  fixtures tipadas en `frontend/src/test/fixtures/`.
 - Los textos visibles se afirman en el idioma activo de las pruebas (`es`,
   inicializado en el setup) a partir de las claves de internacionalización;
   la paridad de claves entre los tres idiomas se comprueba en `src/i18n`.

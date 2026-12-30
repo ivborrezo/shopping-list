@@ -102,7 +102,10 @@ shopping-list/
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── .nvmrc               # Versión de Node fijada
-│   └── configuración       # Vite, TypeScript, ESLint, Prettier y Playwright
+│   ├── eslint.config.js     # ESLint
+│   ├── playwright.config.ts # Playwright
+│   ├── tsconfig.json        # TypeScript
+│   └── vite.config.ts       # Vite
 ├── docs/
 │   ├── adr/                 # ADRs
 │   ├── architecture/        # C4 Level 2

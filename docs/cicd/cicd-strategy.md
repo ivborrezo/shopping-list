@@ -139,7 +139,7 @@ Justificación del orden:
   normaliza, el linter valida lo que queda. Si Spotless falla, ni
   gastamos un ciclo en Checkstyle.
 - **Checkstyle antes que compile**: Checkstyle no requiere compilar
-  (ruleset basado en el ruleset de Google, sin módulos que dependan de
+  (ruleset basado en `google_checks.xml`, sin módulos que dependan de
   tipos). Fallar en Checkstyle es más barato que fallar en compile.
 - **Compile antes que verify**: si el código no compila, no tiene
   sentido levantar Postgres. Compile valida tipos; verify ya

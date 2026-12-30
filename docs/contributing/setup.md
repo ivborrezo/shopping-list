@@ -29,8 +29,11 @@ cp .env.example .env
 git config core.hooksPath githooks
 ```
 
-Los hooks validan el formato de los commits y ejecutan saneos básicos en
-cada commit (ver [Estrategia de CI/CD](../cicd/cicd-strategy.md)).
+Los hooks validan el formato de los commits, ejecutan saneos básicos en cada
+commit y, cuando el commit toca `frontend/`, ejecutan ESLint y la comprobación
+de Prettier sobre todo el proyecto con los binarios locales, deteniendo el
+commit si faltan dependencias o hay defectos (ver
+[Estrategia de CI/CD](../cicd/cicd-strategy.md)).
 
 ## Arrancar el sistema
 
