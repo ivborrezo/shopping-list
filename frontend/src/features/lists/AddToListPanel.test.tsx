@@ -17,7 +17,21 @@ import { json, problem } from '../../test/fixtures/http';
 import { LIST_1, LIST_ITEM_MILK } from '../../test/fixtures/lists';
 import { sessionOk, stubFetch } from '../../test/fixtures/session';
 import { USER_PRODUCT_MILK, userProductPageResponse } from '../../test/fixtures/userProducts';
+import * as catalogApi from '../../api/catalog';
 import { AddToListPanel } from './AddToListPanel';
+
+vi.mock('../../api/catalog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/catalog')>();
+  return {
+    ...actual,
+    getBaseProducts: vi.fn((...args: Parameters<typeof actual.getBaseProducts>) =>
+      actual.getBaseProducts(...args),
+    ),
+    getCategories: vi.fn((...args: Parameters<typeof actual.getCategories>) =>
+      actual.getCategories(...args),
+    ),
+  };
+});
 
 type Handler = (url: URL, init: RequestInit) => Response | Promise<Response> | undefined;
 
@@ -214,6 +228,40 @@ describe('AddToListPanel', () => {
 
     const dialog = await openPanel(user);
     expect(await within(dialog).findByText('No hay resultados')).toBeInTheDocument();
+  });
+
+  it('muestra filter.loadError cuando la carga de resultados falla con un error no tipado', async () => {
+    panelFetch(() => undefined);
+    vi.mocked(catalogApi.getBaseProducts).mockRejectedValueOnce(new Error('fallo inesperado'));
+    const user = userEvent.setup();
+    renderPanel();
+
+    const dialog = await openPanel(user);
+
+    expect(
+      await within(dialog).findByText('No se han podido cargar los resultados.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Volver a intentar' })).toBeInTheDocument();
+  });
+
+  it('muestra filter.categoryError cuando la carga de categorías falla con un error no tipado', async () => {
+    panelFetch(() => undefined);
+    vi.mocked(catalogApi.getCategories).mockRejectedValueOnce(new Error('fallo inesperado'));
+    const user = userEvent.setup();
+    renderPanel();
+    const dialog = await openPanel(user);
+    await within(dialog).findByText(BASE_PRODUCT_MILK.name);
+    await user.click(within(dialog).getByRole('button', { name: 'Categoría' }));
+    const categoryDialog = await screen.findByRole('dialog', { name: 'Categoría' });
+
+    expect(
+      await within(categoryDialog).findByText('No se han podido cargar más categorías.'),
+    ).toBeInTheDocument();
+    expect(within(categoryDialog).queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+    expect(
+      within(categoryDialog).getByRole('button', { name: 'Volver a intentar' }),
+    ).toBeInTheDocument();
   });
 
   it('muestra el error de carga con reintento manual y sin peticiones automáticas', async () => {

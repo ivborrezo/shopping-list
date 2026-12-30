@@ -49,7 +49,7 @@
   "listDetail.add.action": "Gehitu “{{nombre}}” zerrendara",
   "listDetail.purchased.hide": "Ezkutatu markatutako elementuak",
   "listDetail.purchased.show": "Erakutsi markatutako elementuak",
-  "listDetail.item.mark": "Markatu erositako gisa",
+  "listDetail.item.mark": "Markatu “{{nombre}}” erositako gisa",
   "listDetail.item.purchased": "Erosita",
   "listDetail.item.pending": "Zain",
   "listDetail.item.remove": "Kendu “{{nombre}}” zerrendatik",

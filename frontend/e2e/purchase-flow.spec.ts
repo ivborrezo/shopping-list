@@ -551,7 +551,9 @@ test.describe('Listas e ítems', () => {
 
     const item = page.getByRole('listitem').filter({ hasText: 'Leche entera' });
     await expect(item.getByText('Pendiente', { exact: true })).toBeVisible();
-    await item.getByRole('button', { name: 'Marcar como comprado', exact: true }).click();
+    await item
+      .getByRole('button', { name: 'Marcar “Leche entera” como comprado', exact: true })
+      .click();
     await expect(item.getByText('Comprado', { exact: true })).toBeVisible();
     const divider = page.getByRole('button', { name: 'Ocultar elementos marcados', exact: true });
     await expect(divider).toHaveAttribute('aria-expanded', 'true');

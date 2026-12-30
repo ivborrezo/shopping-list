@@ -49,7 +49,7 @@
   "listDetail.add.action": "Add “{{nombre}}” to the list",
   "listDetail.purchased.hide": "Hide marked items",
   "listDetail.purchased.show": "Show marked items",
-  "listDetail.item.mark": "Mark as purchased",
+  "listDetail.item.mark": "Mark “{{nombre}}” as purchased",
   "listDetail.item.purchased": "Purchased",
   "listDetail.item.pending": "Pending",
   "listDetail.item.remove": "Remove “{{nombre}}” from the list",

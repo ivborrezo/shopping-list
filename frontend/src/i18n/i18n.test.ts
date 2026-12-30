@@ -199,6 +199,7 @@ describe('i18n', () => {
         expect(locale[key], key).toBeTypeOf('string');
         expect(locale[key].trim(), key).not.toBe('');
       }
+      expect(locale['listDetail.item.mark']).toContain('{{nombre}}');
     }
   });
 

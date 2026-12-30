@@ -42,6 +42,14 @@ export function useListDetail(listId: string) {
   const [pending, setPending] = useState<Record<string, ItemOperation>>({});
   const [notice, setNotice] = useState<ErrorPresentation | null>(null);
   const pendingRef = useRef<Record<string, ItemOperation>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const goToListsWithNotFoundNotice = useCallback(() => {
     navigate('/listas', {
@@ -153,14 +161,17 @@ export function useListDetail(listId: string) {
   );
 
   const markPurchased = useCallback(
-    async (item: ListItem) => {
+    async (item: ListItem): Promise<boolean> => {
       if (pendingRef.current[item.id] !== undefined) {
-        return;
+        return false;
       }
       setItemPending(item.id, 'mark');
       dismissItemError(item.id);
       try {
         const updated = await markListItemPurchased(listId, item.id);
+        if (!mountedRef.current) {
+          return false;
+        }
         setState((current) => {
           if (current.status !== 'ready') {
             return current;
@@ -171,24 +182,34 @@ export function useListDetail(listId: string) {
             list: { ...current.list, items: [...remaining, updated] },
           };
         });
+        return true;
       } catch (error) {
+        if (!mountedRef.current) {
+          return false;
+        }
         handleItemOperationError(item.id, 'mark', error);
+        return false;
       } finally {
-        setItemPending(item.id, null);
+        if (mountedRef.current) {
+          setItemPending(item.id, null);
+        }
       }
     },
     [dismissItemError, handleItemOperationError, listId, setItemPending],
   );
 
   const removeItem = useCallback(
-    async (item: ListItem) => {
+    async (item: ListItem): Promise<boolean> => {
       if (pendingRef.current[item.id] !== undefined) {
-        return;
+        return false;
       }
       setItemPending(item.id, 'remove');
       dismissItemError(item.id);
       try {
         await deleteListItem(listId, item.id);
+        if (!mountedRef.current) {
+          return false;
+        }
         setState((current) => {
           if (current.status !== 'ready') {
             return current;
@@ -201,10 +222,17 @@ export function useListDetail(listId: string) {
             },
           };
         });
+        return true;
       } catch (error) {
+        if (!mountedRef.current) {
+          return false;
+        }
         handleItemOperationError(item.id, 'remove', error);
+        return false;
       } finally {
-        setItemPending(item.id, null);
+        if (mountedRef.current) {
+          setItemPending(item.id, null);
+        }
       }
     },
     [dismissItemError, handleItemOperationError, listId, setItemPending],

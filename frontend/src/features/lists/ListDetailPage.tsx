@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { describeError } from '../../api/errors';
@@ -36,6 +36,9 @@ function ItemErrorNotice({ messageKey, correlationId, onDismiss }: ItemErrorNoti
   );
 }
 
+type FocusRequest =
+  { id: number; kind: 'itemRemove'; itemId: string } | { id: number; kind: 'heading' };
+
 interface ListItemRowProps {
   item: ListItem;
   pendingOperation: 'mark' | 'remove' | undefined;
@@ -55,7 +58,10 @@ function ListItemRow({
 }: ListItemRowProps) {
   const { t } = useTranslation();
   return (
-    <li className="flex flex-col gap-2 rounded border border-slate-200 bg-white px-3 py-2">
+    <li
+      data-item-id={item.id}
+      className="flex flex-col gap-2 rounded border border-slate-200 bg-white px-3 py-2"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-slate-900">{item.displayName}</span>
@@ -70,6 +76,7 @@ function ListItemRow({
           {!item.purchased && (
             <button
               type="button"
+              data-action="mark"
               aria-disabled={pendingOperation !== undefined || undefined}
               aria-busy={pendingOperation === 'mark' || undefined}
               onClick={() => {
@@ -79,11 +86,12 @@ function ListItemRow({
               }}
               className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
             >
-              {t('listDetail.item.mark')}
+              {t('listDetail.item.mark', { nombre: item.displayName })}
             </button>
           )}
           <button
             type="button"
+            data-action="remove"
             aria-disabled={pendingOperation !== undefined || undefined}
             aria-busy={pendingOperation === 'remove' || undefined}
             onClick={() => {
@@ -138,12 +146,41 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     });
   };
   const purchasedListId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const focusRequestCounterRef = useRef(0);
+  const handledFocusRequestRef = useRef<number | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
 
   useEffect(() => {
     if (state.status === 'error' && isUnauthenticated(state.error)) {
       expireSession();
     }
   }, [state, expireSession]);
+
+  useEffect(() => {
+    if (
+      focusRequest === null ||
+      state.status !== 'ready' ||
+      handledFocusRequestRef.current === focusRequest.id
+    ) {
+      return;
+    }
+    handledFocusRequestRef.current = focusRequest.id;
+    if (focusRequest.kind === 'itemRemove') {
+      const rows = sectionRef.current?.querySelectorAll<HTMLElement>('li[data-item-id]') ?? [];
+      for (const row of rows) {
+        if (row.dataset.itemId === focusRequest.itemId) {
+          const button = row.querySelector<HTMLButtonElement>('button[data-action="remove"]');
+          if (button) {
+            button.focus({ preventScroll: true });
+            return;
+          }
+        }
+      }
+    }
+    titleRef.current?.focus({ preventScroll: true });
+  }, [focusRequest, state]);
 
   const goToListsWithNotFoundNotice = () => {
     navigate('/listas', {
@@ -162,12 +199,62 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
     state.status === 'ready' ? state.list.items.filter((item) => !item.purchased) : [];
   const purchasedItems =
     state.status === 'ready' ? state.list.items.filter((item) => item.purchased) : [];
+  const visibleItemIds = [
+    ...pendingItems.map((item) => item.id),
+    ...(purchasedVisible ? purchasedItems.map((item) => item.id) : []),
+  ];
+
+  const requestItemFocus = (itemId: string) => {
+    focusRequestCounterRef.current += 1;
+    setFocusRequest({ id: focusRequestCounterRef.current, kind: 'itemRemove', itemId });
+  };
+
+  const requestHeadingFocus = () => {
+    focusRequestCounterRef.current += 1;
+    setFocusRequest({ id: focusRequestCounterRef.current, kind: 'heading' });
+  };
+
+  const handleMark = async (item: ListItem) => {
+    const succeeded = await markPurchased(item);
+    if (succeeded) {
+      requestItemFocus(item.id);
+    }
+  };
+
+  const handleRemove = async (item: ListItem) => {
+    const index = visibleItemIds.indexOf(item.id);
+    const nextItemId =
+      index >= 0 ? (visibleItemIds[index + 1] ?? visibleItemIds[index - 1] ?? null) : null;
+    const succeeded = await removeItem(item);
+    if (!succeeded) {
+      return;
+    }
+    if (nextItemId === null) {
+      requestHeadingFocus();
+    } else {
+      requestItemFocus(nextItemId);
+    }
+  };
 
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={sectionRef} className="flex flex-col gap-4">
       <Link to="/listas" className="w-fit text-sm font-medium text-slate-900 underline">
         {t('listDetail.back')}
       </Link>
+
+      {state.status === 'ready' && (
+        <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-semibold text-slate-900">
+          {state.list.name}
+        </h1>
+      )}
+
+      {notice && (
+        <ItemErrorNotice
+          messageKey={notice.messageKey}
+          correlationId={notice.correlationId}
+          onDismiss={dismissNotice}
+        />
+      )}
 
       {state.status === 'loading' && (
         <p role="status" aria-live="polite" className="text-slate-700">
@@ -193,16 +280,6 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
 
       {state.status === 'ready' && (
         <>
-          <h1 className="text-2xl font-semibold text-slate-900">{state.list.name}</h1>
-
-          {notice && (
-            <ItemErrorNotice
-              messageKey={notice.messageKey}
-              correlationId={notice.correlationId}
-              onDismiss={dismissNotice}
-            />
-          )}
-
           {state.list.items.length === 0 ? (
             <div className="flex flex-col gap-1">
               <p className="font-medium text-slate-900">{t('listDetail.empty.title')}</p>
@@ -223,10 +300,10 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
                       pendingOperation={pending[item.id]}
                       error={itemErrors[item.id]}
                       onMark={(target) => {
-                        void markPurchased(target);
+                        void handleMark(target);
                       }}
                       onRemove={(target) => {
-                        void removeItem(target);
+                        void handleRemove(target);
                       }}
                       onDismissError={dismissItemError}
                     />
@@ -237,7 +314,7 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
                 <button
                   type="button"
                   aria-expanded={purchasedVisible}
-                  aria-controls={purchasedListId}
+                  aria-controls={purchasedVisible ? purchasedListId : undefined}
                   onClick={() => setPurchasedVisible((visible) => !visible)}
                   className="w-fit rounded border border-slate-300 px-3 py-1 text-sm text-slate-900"
                 >
@@ -260,10 +337,10 @@ export function ListDetailPage({ listId: listIdProp }: { listId?: string }) {
                       pendingOperation={pending[item.id]}
                       error={itemErrors[item.id]}
                       onMark={(target) => {
-                        void markPurchased(target);
+                        void handleMark(target);
                       }}
                       onRemove={(target) => {
-                        void removeItem(target);
+                        void handleRemove(target);
                       }}
                       onDismissError={dismissItemError}
                     />

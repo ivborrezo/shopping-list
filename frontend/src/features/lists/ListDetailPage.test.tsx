@@ -23,6 +23,15 @@ import {
 import { sessionOk, stubFetch } from '../../test/fixtures/session';
 import { userProductPageResponse } from '../../test/fixtures/userProducts';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import * as listsApi from '../../api/lists';
+
+vi.mock('../../api/lists', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/lists')>();
+  return {
+    ...actual,
+    getList: vi.fn((...args: Parameters<typeof actual.getList>) => actual.getList(...args)),
+  };
+});
 
 type Handler = (url: URL, init: RequestInit) => Response | Promise<Response> | undefined;
 
@@ -115,7 +124,7 @@ describe('ListDetailPage', () => {
     expect(within(itemRow(LIST_ITEM_MILK.displayName)).getByText('Pendiente')).toBeInTheDocument();
     expect(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       }),
     ).toBeInTheDocument();
     expect(
@@ -167,7 +176,7 @@ describe('ListDetailPage', () => {
     expect(within(itemRow(purchasedMilk.displayName)).getByText('Comprado')).toBeInTheDocument();
     expect(
       within(itemRow(purchasedMilk.displayName)).queryByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       }),
     ).not.toBeInTheDocument();
 
@@ -213,7 +222,7 @@ describe('ListDetailPage', () => {
 
     await screen.findByText(LIST_ITEM_MILK.displayName);
     const mark = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-      name: 'Marcar como comprado',
+      name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
     });
     await user.click(mark);
 
@@ -238,6 +247,103 @@ describe('ListDetailPage', () => {
     expect(rows[1]).toHaveTextContent(LIST_ITEM_MILK.displayName);
     expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Ocultar elementos marcados' })).toBeInTheDocument();
+    expect(
+      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+        name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
+      }),
+    ).toHaveFocus();
+  });
+
+  it('opera el divisor con teclado y solo apunta al listado cuando está desplegado', async () => {
+    const purchasedBread = { ...LIST_ITEM_BREAD, id: 'comprado-1', purchased: true };
+    detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, [LIST_ITEM_MILK, purchasedBread]));
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByText(LIST_ITEM_MILK.displayName);
+    const pendingRemove = within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+      name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
+    });
+    pendingRemove.focus();
+    await user.tab();
+    const divider = screen.getByRole('button', { name: 'Ocultar elementos marcados' });
+    expect(divider).toHaveFocus();
+    const controlsId = divider.getAttribute('aria-controls');
+    expect(controlsId).not.toBeNull();
+    expect(document.getElementById(controlsId ?? '')).not.toBeNull();
+
+    await user.keyboard('{Enter}');
+
+    const collapsed = screen.getByRole('button', { name: 'Mostrar elementos marcados' });
+    expect(collapsed).toHaveFocus();
+    expect(collapsed).toHaveAttribute('aria-expanded', 'false');
+    expect(collapsed).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByText(purchasedBread.displayName)).not.toBeInTheDocument();
+
+    await user.keyboard(' ');
+
+    const expanded = screen.getByRole('button', { name: 'Ocultar elementos marcados' });
+    expect(expanded).toHaveFocus();
+    expect(expanded).toHaveAttribute('aria-expanded', 'true');
+    expect(expanded).toHaveAttribute('aria-controls', controlsId);
+    expect(screen.getByText(purchasedBread.displayName)).toBeInTheDocument();
+  });
+
+  it('mantiene el foco en el siguiente ítem al quitar y en el título cuando la lista queda vacía', async () => {
+    let currentItems = [LIST_ITEM_MILK, LIST_ITEM_BREAD];
+    detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, currentItems));
+      }
+      if (
+        url.pathname === `/lists/${LIST_1.id}/items/${LIST_ITEM_BREAD.id}` &&
+        init.method === 'DELETE'
+      ) {
+        currentItems = currentItems.filter((item) => item.id !== LIST_ITEM_BREAD.id);
+        return new Response(null, { status: 204 });
+      }
+      if (
+        url.pathname === `/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}` &&
+        init.method === 'DELETE'
+      ) {
+        currentItems = currentItems.filter((item) => item.id !== LIST_ITEM_MILK.id);
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByText(LIST_ITEM_MILK.displayName);
+    const breadRemove = within(itemRow(LIST_ITEM_BREAD.displayName)).getByRole('button', {
+      name: `Quitar “${LIST_ITEM_BREAD.displayName}” de la lista`,
+    });
+    await user.click(breadRemove);
+
+    await waitFor(() => {
+      expect(screen.queryByText(LIST_ITEM_BREAD.displayName)).not.toBeInTheDocument();
+    });
+    expect(
+      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+        name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
+      }),
+    ).toHaveFocus();
+
+    await user.click(
+      within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
+        name: `Quitar “${LIST_ITEM_MILK.displayName}” de la lista`,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(LIST_ITEM_MILK.displayName)).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: LIST_1.name })).toHaveFocus();
   });
 
   it('si falla el marcado conserva estado y posición y muestra el aviso junto al ítem sin reintentar', async () => {
@@ -263,7 +369,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       }),
     );
 
@@ -360,15 +466,16 @@ describe('ListDetailPage', () => {
 
   it('ante LIST_ITEM_NOT_FOUND al marcar muestra el aviso y vuelve a pedir la lista una sola vez', async () => {
     let listCalls = 0;
+    let resolveReload: ((response: Response) => void) | undefined;
     const fetchMock = detailFetch((url, init) => {
       if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
         listCalls += 1;
-        return json(
-          shoppingList(
-            LIST_1,
-            listCalls === 1 ? [LIST_ITEM_MILK, LIST_ITEM_BREAD] : [LIST_ITEM_BREAD],
-          ),
-        );
+        if (listCalls === 1) {
+          return json(shoppingList(LIST_1, [LIST_ITEM_MILK, LIST_ITEM_BREAD]));
+        }
+        return new Promise<Response>((resolve) => {
+          resolveReload = resolve;
+        });
       }
       if (
         url.pathname === `/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}` &&
@@ -384,16 +491,22 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       }),
     );
 
     expect(await screen.findByText('Este producto ya no está en la lista.')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByText(LIST_ITEM_MILK.displayName)).not.toBeInTheDocument();
-    });
-    await waitFor(() => {
       expect(listCalls).toBe(2);
+      expect(resolveReload).toBeDefined();
+    });
+    expect(screen.getByText('Este producto ya no está en la lista.')).toBeInTheDocument();
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
+
+    resolveReload?.(json(shoppingList(LIST_1, [LIST_ITEM_BREAD])));
+
+    await waitFor(() => {
+      expect(screen.queryByText(LIST_ITEM_MILK.displayName)).not.toBeInTheDocument();
     });
     expect(requests(fetchMock, 'GET', `/lists/${LIST_1.id}`)).toHaveLength(2);
     expect(
@@ -426,7 +539,7 @@ describe('ListDetailPage', () => {
       await screen.findByText(LIST_ITEM_MILK.displayName);
       await user.click(
         within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-          name: 'Marcar como comprado',
+          name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
         }),
       );
 
@@ -481,7 +594,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     const mark = () =>
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       });
     await user.click(mark());
 
@@ -541,6 +654,25 @@ describe('ListDetailPage', () => {
     expect(
       requests(fetchMock, 'DELETE', `/lists/${LIST_1.id}/items/${LIST_ITEM_MILK.id}`),
     ).toHaveLength(1);
+  });
+
+  it('muestra listDetail.loadError cuando la carga falla con un error no tipado', async () => {
+    vi.mocked(listsApi.getList).mockRejectedValueOnce(new Error('fallo inesperado'));
+    detailFetch((url, init) => {
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'GET') {
+        return json(shoppingList(LIST_1, [LIST_ITEM_MILK]));
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    expect(await screen.findByText('No se ha podido cargar la lista.')).toBeInTheDocument();
+    expect(screen.queryByText(/Identificador del error:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+
+    expect(await screen.findByText(LIST_ITEM_MILK.displayName)).toBeInTheDocument();
   });
 
   it('muestra error de carga con reintento manual', async () => {
@@ -656,7 +788,7 @@ describe('ListDetailPage', () => {
     await screen.findByText(LIST_ITEM_MILK.displayName);
     await user.click(
       within(itemRow(LIST_ITEM_MILK.displayName)).getByRole('button', {
-        name: 'Marcar como comprado',
+        name: `Marcar “${LIST_ITEM_MILK.displayName}” como comprado`,
       }),
     );
 
@@ -716,7 +848,11 @@ describe('ListDetailPage', () => {
     await changeLanguage('en');
 
     expect(await screen.findByRole('link', { name: 'Back to my lists' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mark as purchased' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: `Mark “${LIST_ITEM_MILK.displayName}” as purchased`,
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByText(LIST_ITEM_MILK.displayName)).toBeInTheDocument();
   });
