@@ -11,6 +11,7 @@ Java · Spring Boot · PostgreSQL · Docker
 [![CI](https://github.com/ivborrezo/shopping-list/actions/workflows/product-service.yml/badge.svg)](https://github.com/ivborrezo/shopping-list/actions/workflows/product-service.yml)
 [![CI](https://github.com/ivborrezo/shopping-list/actions/workflows/list-service.yml/badge.svg)](https://github.com/ivborrezo/shopping-list/actions/workflows/list-service.yml)
 [![CI](https://github.com/ivborrezo/shopping-list/actions/workflows/api-gateway.yml/badge.svg)](https://github.com/ivborrezo/shopping-list/actions/workflows/api-gateway.yml)
+[![CI](https://github.com/ivborrezo/shopping-list/actions/workflows/frontend.yml/badge.svg)](https://github.com/ivborrezo/shopping-list/actions/workflows/frontend.yml)
 
 ---
 
@@ -53,8 +54,11 @@ local está definida como código mediante Docker Compose.
 > [overview de `api-gateway`](./services/api-gateway/docs/overview.md),
 > [overview de `product-service`](./services/product-service/docs/overview.md),
 > [overview de `list-service`](./services/list-service/docs/overview.md).
-> El estado por fases y las decisiones pendientes viven en el
-> [ROADMAP](./ROADMAP.md).
+> El frontend es una aplicación React en [`frontend/`](./frontend/)
+> con internacionalización en español, inglés y euskera, sesión con el
+> API Gateway, recorrido de compra completo y pruebas de componente y de
+> extremo a extremo. El estado por fases y las decisiones pendientes viven
+> en el [ROADMAP](./ROADMAP.md).
 
 ---
 
@@ -77,6 +81,8 @@ documentadas en
 | `auth-db` | `shopping-list-auth-db` (PostgreSQL) | `127.0.0.1:5436` |
 | `product-db` | `shopping-list-product-db` (PostgreSQL) | `127.0.0.1:5434` |
 | `list-db` | `shopping-list-list-db` (PostgreSQL) | `127.0.0.1:5435` |
+| `frontend` | Aplicación React (servidor de desarrollo, fuera de Compose) | `localhost:5173` |
+| `mailpit` | `shopping-list-mailpit` (correo de pruebas) | `127.0.0.1:8025` (interfaz y API HTTP; SMTP interno `mailpit:1025`) |
 
 ---
 
@@ -86,10 +92,17 @@ documentadas en
 shopping-list/
 ├── docker-compose.yml
 ├── .env.example
-├── .github/workflows/       # CI pipeline (api-gateway, product-service, list-service)
+├── .github/workflows/       # CI pipeline (api-gateway, product-service, list-service, frontend)
 ├── githooks/                # pre-commit + commit-msg
 ├── config/checkstyle/       # Google Java Style (compartido)
 ├── scripts/                 # Verificación del despliegue compuesto
+├── frontend/                # Aplicación React + TypeScript + Vite
+│   ├── src/                 # app, api, i18n, components, features, test
+│   ├── e2e/                 # Pruebas Playwright
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── .nvmrc               # Versión de Node fijada
+│   └── configuración       # Vite, TypeScript, ESLint, Prettier y Playwright
 ├── docs/
 │   ├── adr/                 # ADRs
 │   ├── architecture/        # C4 Level 2
@@ -133,7 +146,9 @@ El borde y los dos servicios de dominio ya son operacionalmente
 independientes: build Maven vía wrapper en el host, `Dockerfile` multi-stage
 con el Maven de la imagen base y pipeline de CI propio. Los servicios usan
 Testcontainers para sus tests de integración; el gateway simula los destinos
-con WireMock.
+con WireMock. El frontend depende de Node (versión fijada en
+[`frontend/.nvmrc`](./frontend/.nvmrc)) y npm, y se ejecuta fuera de Docker
+Compose con su servidor de desarrollo.
 
 ---
 
@@ -143,6 +158,9 @@ con WireMock.
 
 - [Docker](https://docs.docker.com/get-docker/) >= 24.x
 - [Docker Compose](https://docs.docker.com/compose/) >= 2.x
+- [Node.js](https://nodejs.org/) en la versión fijada en
+  [`frontend/.nvmrc`](./frontend/.nvmrc), con npm; con `nvm` instalado,
+  `nvm use` dentro de `frontend/` selecciona esa versión.
 
 ### Levantar el entorno local
 
@@ -157,6 +175,19 @@ cp .env.example .env
 # 3. Levantar el sistema
 docker compose up -d
 ```
+
+El frontend se ejecuta fuera de Docker Compose en su propio servidor de
+desarrollo:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Queda disponible en `http://localhost:5173`. Mailpit recoge el correo de
+pruebas en `http://127.0.0.1:8025` (su SMTP escucha en `mailpit:1025` dentro
+de la red de Compose).
 
 Para el proceso completo (activación de hooks, verificación, setup por
 servicio), consulta el [Setup completo](./docs/contributing/setup.md).
