@@ -89,36 +89,16 @@ export function buildCreateUserProductRequest(
   values: UserProductFormValues,
   baseProduct?: BaseProduct,
 ): CreateUserProductRequest {
-  if (baseProduct === undefined) {
-    return {
-      name: values.name,
-      description: nullableText(values.description),
-      categoryId: values.categoryId,
-      defaultUnit: values.defaultUnit,
-      calories: values.calories,
-      caloriesPer: values.caloriesPer,
-    };
-  }
-
-  const baseValues = formValuesFromBaseProduct(baseProduct);
-  const body: CreateUserProductRequest = { basedOnBaseId: baseProduct.id };
-  if (values.name !== baseValues.name) {
-    body.name = values.name;
-  }
-  if (values.description !== baseValues.description) {
-    body.description = nullableText(values.description);
-  }
-  if (values.categoryId !== baseValues.categoryId) {
-    body.categoryId = values.categoryId;
-  }
-  if (values.defaultUnit !== baseValues.defaultUnit) {
-    body.defaultUnit = values.defaultUnit;
-  }
-  if (values.calories !== baseValues.calories) {
-    body.calories = values.calories;
-  }
-  if (values.caloriesPer !== baseValues.caloriesPer) {
-    body.caloriesPer = values.caloriesPer;
+  const body: CreateUserProductRequest = {
+    name: values.name,
+    description: nullableText(values.description),
+    categoryId: values.categoryId,
+    defaultUnit: values.defaultUnit,
+    calories: values.calories,
+    caloriesPer: values.caloriesPer,
+  };
+  if (baseProduct !== undefined) {
+    body.basedOnBaseId = baseProduct.id;
   }
   return body;
 }

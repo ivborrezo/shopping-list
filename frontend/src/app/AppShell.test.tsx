@@ -759,6 +759,46 @@ describe('AppShell', () => {
     },
   );
 
+  it.each(['/productos', '/productos/'])(
+    'en escritorio la ruta %s redirige al catálogo sin dejar el layout vacío',
+    async (path) => {
+      stubMatchMedia(true);
+      stubFetch(sessionRoutes());
+
+      const { router } = renderWithProviders({ initialEntries: [path] });
+
+      expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/productos/catalogo');
+      });
+      expect(screen.getByRole('region', { name: 'Listas' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Productos' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Catálogo base' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    },
+  );
+
+  it.each(['/productos', '/productos/'])(
+    'en móvil la ruta %s redirige al catálogo sin dejar el layout vacío',
+    async (path) => {
+      stubMatchMedia(false);
+      stubFetch(sessionRoutes());
+
+      const { router } = renderWithProviders({ initialEntries: [path] });
+
+      expect(await screen.findByRole('heading', { name: 'Catálogo base' })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/productos/catalogo');
+      });
+      expect(screen.getByRole('button', { name: 'Productos' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    },
+  );
+
   it.each(['/listas/', '/productos/catalogo/'])(
     'en escritorio la ruta %s con barra final pinta los paneles de su sección',
     async (path) => {

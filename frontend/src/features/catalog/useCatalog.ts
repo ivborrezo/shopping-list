@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBaseProducts } from '../../api/catalog';
 import type { BaseProduct, Category } from '../../api/types';
+import { useCategoryTranslation } from '../../api/useCategoryTranslation';
 import { usePagedList, type FetchPageParams } from '../../api/usePagedList';
 
 export function useCatalog() {
@@ -9,6 +10,7 @@ export function useCatalog() {
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [category, setCategory] = useState<Category | null>(null);
+  useCategoryTranslation(category, setCategory);
   const language = i18n.resolvedLanguage ?? i18n.language;
 
   const fetchPage = useCallback(

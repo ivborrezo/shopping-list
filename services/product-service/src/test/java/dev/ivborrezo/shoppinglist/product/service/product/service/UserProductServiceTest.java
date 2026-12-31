@@ -212,9 +212,11 @@ class UserProductServiceTest {
   /** Asigna al producto creado el propietario recibido del usuario autenticado. */
   @Test
   void create_assignsOwnerIdFromAuthenticatedUser() {
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(
-            "Leche entera", null, null, null, UnitEnum.UNIT, 150, CaloriesPerEnum.G, null, null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setName("Leche entera");
+    request.setDefaultUnit(UnitEnum.UNIT);
+    request.setCalories(150);
+    request.setCaloriesPer(CaloriesPerEnum.G);
     UserProduct saved = buildProduct(OWNER_ID, "Leche entera", null, true);
     when(userProductRepository.save(any())).thenReturn(saved);
 
@@ -229,9 +231,10 @@ class UserProductServiceTest {
    */
   @Test
   void create_withoutBasedOnBaseIdAndWithoutDefaultUnit_throwsDefaultUnitRequired() {
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(
-            "Leche entera", null, null, null, null, 150, CaloriesPerEnum.G, null, null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setName("Leche entera");
+    request.setCalories(150);
+    request.setCaloriesPer(CaloriesPerEnum.G);
 
     assertThatThrownBy(() -> userProductService.create(OWNER_ID, request, Locale.ENGLISH))
         .isInstanceOfSatisfying(
@@ -245,9 +248,10 @@ class UserProductServiceTest {
    */
   @Test
   void create_withoutBasedOnBaseIdAndWithoutCaloriesPer_throwsCaloriesPerRequired() {
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(
-            "Leche entera", null, null, null, UnitEnum.UNIT, 150, null, null, null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setName("Leche entera");
+    request.setDefaultUnit(UnitEnum.UNIT);
+    request.setCalories(150);
 
     assertThatThrownBy(() -> userProductService.create(OWNER_ID, request, Locale.ENGLISH))
         .isInstanceOfSatisfying(
@@ -270,8 +274,8 @@ class UserProductServiceTest {
     when(baseProductService.resolveName(base, Locale.ENGLISH)).thenReturn("Leche entera");
     when(categoryRepository.findById(5L)).thenReturn(Optional.of(category(5L, CATEGORY_PUBLIC_ID)));
 
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(null, null, null, basePublicId, null, null, null, null, null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setBasedOnBaseId(basePublicId);
     UserProduct saved = buildProduct(OWNER_ID, "Leche entera", 5L, true);
     saved.setBasedOnBaseId(10L);
     when(userProductRepository.save(any())).thenReturn(saved);
@@ -289,8 +293,8 @@ class UserProductServiceTest {
     UUID basePublicId = UUID.randomUUID();
     when(baseProductRepository.findByPublicId(basePublicId)).thenReturn(Optional.empty());
 
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(null, null, null, basePublicId, null, null, null, null, null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setBasedOnBaseId(basePublicId);
 
     assertThatThrownBy(() -> userProductService.create(OWNER_ID, request, Locale.ENGLISH))
         .isInstanceOfSatisfying(
@@ -307,17 +311,12 @@ class UserProductServiceTest {
     when(categoryRepository.findByPublicId(CATEGORY_PUBLIC_ID))
         .thenReturn(Optional.of(category(3L, CATEGORY_PUBLIC_ID)));
 
-    CreateUserProductRequest request =
-        new CreateUserProductRequest(
-            "Leche entera",
-            null,
-            CATEGORY_PUBLIC_ID,
-            null,
-            UnitEnum.UNIT,
-            150,
-            CaloriesPerEnum.G,
-            null,
-            null);
+    CreateUserProductRequest request = new CreateUserProductRequest();
+    request.setName("Leche entera");
+    request.setCategoryId(CATEGORY_PUBLIC_ID);
+    request.setDefaultUnit(UnitEnum.UNIT);
+    request.setCalories(150);
+    request.setCaloriesPer(CaloriesPerEnum.G);
     UserProduct saved = buildProduct(OWNER_ID, "Leche entera", 3L, true);
     when(userProductRepository.save(any())).thenReturn(saved);
 

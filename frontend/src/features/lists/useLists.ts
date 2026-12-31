@@ -24,6 +24,8 @@ export function validationKeyForFieldError(fieldError: FieldError): string | nul
     case 'NotEmpty':
     case 'NotNull':
       return 'validation.listName.required';
+    case 'Pattern':
+      return 'validation.listName.required';
     case 'Size':
     case 'Length':
     case 'Max':

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '../../i18n';
 import { expectNoAccessibilityViolations } from '../../test/a11y';
 import { CATEGORY_BAKERY, CATEGORY_DAIRY, categoryPageResponse } from '../../test/fixtures/catalog';
-import { problem } from '../../test/fixtures/http';
+import { json, problem } from '../../test/fixtures/http';
 import { listPageResponse } from '../../test/fixtures/lists';
 import { sessionOk, stubFetch } from '../../test/fixtures/session';
 import {
@@ -330,12 +330,16 @@ describe('OwnProductsPage', () => {
   it('abre el diálogo de borrado, atrapa el foco, cierra con Escape y solo borra al confirmar', async () => {
     const user = userEvent.setup();
     let deleteCalls = 0;
+    let deleted = false;
     const fetchMock = ownProductsFetch((url, init) => {
       if (url.pathname === '/user-products' && init.method === 'GET') {
-        return userProductPageResponse([USER_PRODUCT_MILK, USER_PRODUCT_BREAD]);
+        return userProductPageResponse(
+          deleted ? [USER_PRODUCT_BREAD] : [USER_PRODUCT_MILK, USER_PRODUCT_BREAD],
+        );
       }
       if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && init.method === 'DELETE') {
         deleteCalls += 1;
+        deleted = true;
         return new Response(null, { status: 204 });
       }
       return undefined;
@@ -384,13 +388,89 @@ describe('OwnProductsPage', () => {
       expect(deleteCalls).toBe(1);
     });
     expect(screen.queryByText(USER_PRODUCT_MILK.name)).not.toBeInTheDocument();
-    expect(screen.getByText(USER_PRODUCT_BREAD.name)).toBeInTheDocument();
+    expect(await screen.findByText(USER_PRODUCT_BREAD.name)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(deleteRequests(fetchMock)).toHaveLength(1);
-    expect(listRequests(fetchMock)).toHaveLength(1);
+    await waitFor(() => {
+      expect(listRequests(fetchMock)).toHaveLength(2);
+    });
+    expect(listRequests(fetchMock)[1]?.searchParams.get('page')).toBe('0');
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Mis productos' })).toHaveFocus();
     });
+  });
+
+  it('mantiene la paginación coherente tras borrar un producto con más de una página', async () => {
+    const user = userEvent.setup();
+    const products = Array.from({ length: 21 }, (_, index) => makeUserProduct(index + 1));
+    let deleted = false;
+    const fetchMock = ownProductsFetch((url, init) => {
+      if (url.pathname === '/user-products' && init.method === 'GET') {
+        const current = deleted
+          ? products.filter((product) => product.id !== products[0]!.id)
+          : products;
+        const page = Number(url.searchParams.get('page'));
+        const size = Number(url.searchParams.get('size'));
+        return userProductPageResponse(current.slice(page * size, page * size + size), {
+          page,
+          size,
+          totalElements: current.length,
+        });
+      }
+      if (url.pathname === `/user-products/${products[0]!.id}` && init.method === 'DELETE') {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/mis-productos'] });
+
+    expect(await screen.findByText('Producto propio 1')).toBeInTheDocument();
+    expect(screen.queryByText('Producto propio 21')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cargar más resultados' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Borrar producto “Producto propio 1”' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Borrar “Producto propio 1”?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar producto' }));
+
+    expect(await screen.findByText('Producto propio 21')).toBeInTheDocument();
+    expect(screen.queryByText('Producto propio 1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cargar más resultados' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(listRequests(fetchMock)).toHaveLength(2);
+    });
+    const reloadRequest = listRequests(fetchMock)[1]!;
+    expect(reloadRequest.searchParams.get('page')).toBe('0');
+    expect(reloadRequest.searchParams.get('size')).toBe('20');
+  });
+
+  it('actualiza el nombre de la categoría seleccionada al cambiar de idioma', async () => {
+    const user = userEvent.setup();
+    ownProductsFetch((url, init) => {
+      const method = init.method ?? 'GET';
+      if (url.pathname === '/user-products' && method === 'GET') {
+        return userProductPageResponse([USER_PRODUCT_MILK]);
+      }
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/mis-productos'] });
+    expect(await screen.findByText(USER_PRODUCT_MILK.name)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Categoría' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    await user.click(await within(dialog).findByRole('radio', { name: 'Lácteos' }));
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+
+    await changeLanguage('en');
+
+    expect(await screen.findByRole('button', { name: 'Category: Dairy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Category: Lácteos' })).not.toBeInTheDocument();
   });
 
   it.each(['OWNER_MISMATCH', 'ACCESS_DENIED'])(
@@ -431,15 +511,17 @@ describe('OwnProductsPage', () => {
   it('muestra el error de borrado junto al diálogo y permite reintentar desde él', async () => {
     const user = userEvent.setup();
     let deleteCalls = 0;
+    let deleted = false;
     ownProductsFetch((url, init) => {
       if (url.pathname === '/user-products' && init.method === 'GET') {
-        return userProductPageResponse([USER_PRODUCT_MILK]);
+        return userProductPageResponse(deleted ? [] : [USER_PRODUCT_MILK]);
       }
       if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && init.method === 'DELETE') {
         deleteCalls += 1;
         if (deleteCalls === 1) {
           return problem({ status: 503, code: 'SERVICE_UNAVAILABLE' });
         }
+        deleted = true;
         return new Response(null, { status: 204 });
       }
       return undefined;
@@ -469,13 +551,17 @@ describe('OwnProductsPage', () => {
     expect(await screen.findByText('Todavía no tienes productos propios')).toBeInTheDocument();
   });
 
-  it('muestra el aviso de producto ya no existe y retira la fila sin volver a pedir el listado', async () => {
+  it('muestra el aviso de producto ya no existe, retira la fila y recarga el listado', async () => {
     const user = userEvent.setup();
+    let removed = false;
     const fetchMock = ownProductsFetch((url, init) => {
       if (url.pathname === '/user-products' && init.method === 'GET') {
-        return userProductPageResponse([USER_PRODUCT_MILK, USER_PRODUCT_BREAD]);
+        return userProductPageResponse(
+          removed ? [USER_PRODUCT_BREAD] : [USER_PRODUCT_MILK, USER_PRODUCT_BREAD],
+        );
       }
       if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && init.method === 'DELETE') {
+        removed = true;
         return problem({ status: 404, code: 'USER_PRODUCT_NOT_FOUND' });
       }
       return undefined;
@@ -493,8 +579,11 @@ describe('OwnProductsPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(USER_PRODUCT_MILK.name)).not.toBeInTheDocument();
-    expect(screen.getByText(USER_PRODUCT_BREAD.name)).toBeInTheDocument();
-    expect(listRequests(fetchMock)).toHaveLength(1);
+    expect(await screen.findByText(USER_PRODUCT_BREAD.name)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listRequests(fetchMock)).toHaveLength(2);
+    });
+    expect(listRequests(fetchMock)[1]?.searchParams.get('page')).toBe('0');
 
     await user.click(within(dialog).getByRole('button', { name: 'No borrar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

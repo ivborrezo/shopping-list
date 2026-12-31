@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Outlet, useNavigate, type RouteObject } from 'react-router';
+import { Navigate, Outlet, useNavigate, type RouteObject } from 'react-router';
 import { WelcomeScreen } from '../features/session/WelcomeScreen';
 import { SessionGuard } from '../features/session/SessionGuard';
 import { RouteNotFound } from '../features/session/RouteNotFound';
@@ -66,6 +66,7 @@ export const routes: RouteObject[] = [
         path: '/productos',
         element: <ProductsLayout />,
         children: [
+          { index: true, element: <Navigate to="/productos/catalogo" replace /> },
           { path: 'catalogo', element: <CatalogPage /> },
           {
             path: 'mis-productos',

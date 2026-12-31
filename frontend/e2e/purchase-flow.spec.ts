@@ -322,6 +322,44 @@ test.describe('Productos propios', () => {
     await expect(page.getByLabel('Unidad de las calorías', { exact: true })).toHaveValue('ML');
   });
 
+  test('crea un producto propio desde un producto base vaciando descripción, categoría y calorías', async ({
+    page,
+    context,
+  }) => {
+    await registerAndLogin(page, context, 'crear-desde-base-vaciado');
+    await openCatalog(page);
+
+    await page
+      .getByRole('button', { name: 'Crear un producto propio a partir de “Queso curado”' })
+      .click();
+    await expect(page).toHaveURL(/\/productos\/mis-productos\/nuevo$/);
+    await expect(page.getByRole('heading', { name: 'Nuevo producto propio' })).toBeVisible();
+    await expect(page.getByLabel('Descripción', { exact: true })).toHaveValue(
+      'Queso de leche de oveja con maduración prolongada',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Categoría: Lácteos', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel('Calorías', { exact: true })).toHaveValue('350');
+
+    const name = uniqueName('Queso curado E2E');
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Descripción', { exact: true }).fill('');
+    await chooseCategory(page, 'Categoría: Lácteos', 'Sin categoría');
+    await page.getByLabel('Calorías', { exact: true }).fill('');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/productos\/mis-productos$/);
+    await expect(page.getByText(`Producto propio “${name}” creado.`)).toBeVisible();
+    await page.getByRole('link', { name: 'Ver producto', exact: true }).click();
+    await expect(page).toHaveURL(/\/productos\/mis-productos\/[^/]+$/);
+    await expect(page.getByRole('heading', { name: 'Editar producto propio' })).toBeVisible();
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(name);
+    await expect(page.getByLabel('Descripción', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Categoría', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Calorías', { exact: true })).toHaveValue('');
+  });
+
   test('edita un producto propio y vacía descripción, categoría y calorías', async ({
     page,
     context,

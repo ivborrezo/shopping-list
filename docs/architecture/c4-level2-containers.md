@@ -99,7 +99,8 @@ Por coherencia con el nivel de detalle de C4 Nivel 2, este documento
 |---|---|---|---|---|
 | Usuario | React App | Síncrono | HTTPS | El usuario interactúa con la interfaz web. |
 | React App | API Gateway | Síncrono | REST/HTTPS | Consumo de las APIs del backend. |
-| React App | API Gateway | Síncrono | OIDC/HTTPS | La aplicación lleva el navegador al API Gateway para iniciar sesión; el API Gateway redirige al proveedor de identidad ([ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)). |
+| React App | API Gateway | Síncrono | OIDC/HTTPS | La aplicación lleva el navegador al API Gateway para iniciar y cerrar sesión; el API Gateway redirige al proveedor de identidad ([ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)). |
+| React App | Auth Service | Síncrono | OIDC/HTTPS | Enlaces directos desde la interfaz a las páginas de registro y recuperación gestionadas por el proveedor de identidad, con el `redirect_uri` apuntando al callback del API Gateway. |
 | API Gateway | product-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
 | API Gateway | list-service | Síncrono | REST/HTTPS | Enrutamiento de peticiones. |
 | API Gateway | Auth Service | Síncrono | OIDC/HTTPS | Canal de sesión OAuth2/OIDC del navegador: redirige al proveedor de identidad para el inicio y el cierre de sesión y valida los tokens de acceso `Bearer`; cada servicio de dominio vuelve a validar el token en destino ([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md), [ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)). |
@@ -181,12 +182,15 @@ roles y realms — ese detalle no corresponde a este nivel. Su
 comunicación con el OAuth Provider externo (ej. Google) ilustra el
 patrón de **Federated Identity / Social Login**.
 
-Nótese que la relación de login no parte del **Usuario** directamente ni
-de **React App** hacia el proveedor: la aplicación lleva el navegador al
-**API Gateway**, que redirige al proveedor de identidad para iniciar la
-sesión (y también para cerrarla). El usuario solo percibe la pantalla de
-login del proveedor dentro de la experiencia de la propia aplicación; el
-canal de sesión es responsabilidad del API Gateway
+Nótese que el inicio y el cierre de sesión no parten del **Usuario**
+directamente ni de **React App** hacia el proveedor: la aplicación lleva el
+navegador al **API Gateway**, que redirige al proveedor de identidad para
+iniciar la sesión (y también para cerrarla). El registro y la recuperación de
+la contraseña sí enlazan directamente con las páginas gestionadas por el
+proveedor de identidad, que devuelven el navegador a la aplicación a través
+del callback del API Gateway; el usuario solo percibe las pantallas del
+proveedor dentro de la experiencia de la propia aplicación, y el canal de
+sesión es responsabilidad del API Gateway
 ([ADR-019](../adr/ADR-019-oauth2-oidc-y-keycloak-como-proveedor-de-identidad.md),
 [ADR-020](../adr/ADR-020-redirecciones-de-inicio-y-cierre-de-sesion-en-el-borde.md)).
 

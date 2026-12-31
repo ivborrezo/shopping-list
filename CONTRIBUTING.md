@@ -2,7 +2,7 @@
 
 **ShoppingList** es un sistema de lista de la compra colaborativa construido
 como arquitectura de microservicios Cloud-Native (Java · Spring Boot ·
-PostgreSQL · Docker).
+PostgreSQL · Docker · React · TypeScript).
 
 Este documento es el índice de guías de contribución del proyecto: cada tema
 vive en su propio documento modular y aquí solo se referencian. Para una

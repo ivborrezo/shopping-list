@@ -144,6 +144,159 @@ class UserProductCreationIntegrationIT {
     assertThat(created.basedOnBaseId()).isEqualTo(baseOnePublicId);
   }
 
+  /**
+   * Copia del producto base los campos anulables ausentes, incluida la descripción y las calorías
+   * cuando el base las tiene informadas.
+   */
+  @Test
+  void createUserProduct_withBasedOnBaseIdAndAbsentNullableFields_copiesBaseValues()
+      throws Exception {
+    UUID baseThreePublicId = baseProductPublicId(3L);
+    String body =
+        """
+        {
+          "basedOnBaseId": "%s"
+        }
+        """
+            .formatted(baseThreePublicId);
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/user-products")
+                    .with(TestAuth.user1())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Accept-Language", "es")
+                    .content(body))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    UserProductResponse created =
+        objectMapper.readValue(
+            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+
+    assertThat(created.name()).isEqualTo("Queso curado");
+    assertThat(created.description())
+        .isEqualTo("Queso de leche de oveja con maduración prolongada");
+    assertThat(created.categoryId()).isEqualTo(categoryPublicId(1L));
+    assertThat(created.calories()).isEqualTo(350);
+    assertThat(created.basedOnBaseId()).isEqualTo(baseThreePublicId);
+  }
+
+  /**
+   * Vacía descripción, categoría y calorías cuando llegan explícitamente con {@code null}, sin
+   * heredar los valores del producto base.
+   */
+  @Test
+  void createUserProduct_withBasedOnBaseIdAndExplicitNullableNulls_clearsFields() throws Exception {
+    UUID baseThreePublicId = baseProductPublicId(3L);
+    String body =
+        """
+        {
+          "basedOnBaseId": "%s",
+          "description": null,
+          "categoryId": null,
+          "calories": null
+        }
+        """
+            .formatted(baseThreePublicId);
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/user-products")
+                    .with(TestAuth.user1())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Accept-Language", "es")
+                    .content(body))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    UserProductResponse created =
+        objectMapper.readValue(
+            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+
+    assertThat(created.name()).isEqualTo("Queso curado");
+    assertThat(created.description()).isNull();
+    assertThat(created.categoryId()).isNull();
+    assertThat(created.calories()).isNull();
+    assertThat(created.basedOnBaseId()).isEqualTo(baseThreePublicId);
+  }
+
+  /**
+   * Vacía la descripción cuando llega como cadena vacía y mantiene la copia del resto de campos
+   * ausentes del producto base.
+   */
+  @Test
+  void createUserProduct_withBasedOnBaseIdAndEmptyDescription_clearsDescriptionOnly()
+      throws Exception {
+    UUID baseThreePublicId = baseProductPublicId(3L);
+    String body =
+        """
+        {
+          "basedOnBaseId": "%s",
+          "description": ""
+        }
+        """
+            .formatted(baseThreePublicId);
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/user-products")
+                    .with(TestAuth.user1())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Accept-Language", "es")
+                    .content(body))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    UserProductResponse created =
+        objectMapper.readValue(
+            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+
+    assertThat(created.description()).isNull();
+    assertThat(created.categoryId()).isEqualTo(categoryPublicId(1L));
+    assertThat(created.calories()).isEqualTo(350);
+  }
+
+  /**
+   * Prefiere los valores propios del body sobre el snapshot cuando llegan con valor en los campos
+   * anulables.
+   */
+  @Test
+  void createUserProduct_withBasedOnBaseIdAndPresentValues_overridesBaseValues() throws Exception {
+    String body =
+        """
+        {
+          "basedOnBaseId": "%s",
+          "description": "Descripción propia",
+          "categoryId": "%s",
+          "calories": 123
+        }
+        """
+            .formatted(baseProductPublicId(3L), categoryPublicId(2L));
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/user-products")
+                    .with(TestAuth.user1())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Accept-Language", "es")
+                    .content(body))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    UserProductResponse created =
+        objectMapper.readValue(
+            result.getResponse().getContentAsByteArray(), UserProductResponse.class);
+
+    assertThat(created.description()).isEqualTo("Descripción propia");
+    assertThat(created.categoryId()).isEqualTo(categoryPublicId(2L));
+    assertThat(created.calories()).isEqualTo(123);
+  }
+
   /** Prefiere el {@code name} propio del body sobre el snapshot copiado del producto base. */
   @Test
   void createUserProduct_withBasedOnBaseIdAndOwnName_bodyNameWins() throws Exception {

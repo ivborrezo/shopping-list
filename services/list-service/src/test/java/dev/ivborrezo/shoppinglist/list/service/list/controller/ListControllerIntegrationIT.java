@@ -391,6 +391,69 @@ class ListControllerIntegrationIT {
     assertThat(updated.name()).isEqualTo("Nombre original");
   }
 
+  /** Un nombre {@code null} en el renombrado conserva el nombre actual y devuelve 200. */
+  @Test
+  void patchList_withNullName_keepsExistingName() throws Exception {
+    ShoppingList list = buildList(OWNER_ID, "Nombre original");
+    persist(list);
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                patch("/lists/" + list.getPublicId())
+                    .with(TestAuth.user1())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\": null}"))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    ShoppingListResponse updated =
+        objectMapper.readValue(
+            result.getResponse().getContentAsByteArray(), ShoppingListResponse.class);
+
+    assertThat(updated.name()).isEqualTo("Nombre original");
+  }
+
+  /** Rechaza con 400 VALIDATION_FAILED el renombrado con nombre vacío. */
+  @Test
+  void patchList_withEmptyName_returnsValidationProblemDetail() throws Exception {
+    ShoppingList list = buildList(OWNER_ID, "Nombre original");
+    persist(list);
+
+    mockMvc
+        .perform(
+            patch("/lists/" + list.getPublicId())
+                .with(TestAuth.user1())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("name"))
+        .andExpect(jsonPath("$.errors[0].code").value("Pattern"));
+  }
+
+  /** Rechaza con 400 VALIDATION_FAILED el renombrado con un nombre formado solo por espacios. */
+  @Test
+  void patchList_withWhitespaceOnlyName_returnsValidationProblemDetail() throws Exception {
+    ShoppingList list = buildList(OWNER_ID, "Nombre original");
+    persist(list);
+
+    mockMvc
+        .perform(
+            patch("/lists/" + list.getPublicId())
+                .with(TestAuth.user1())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"   \"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("name"))
+        .andExpect(jsonPath("$.errors[0].code").value("Pattern"));
+  }
+
   /** Rechaza con 400 y ProblemDetail el renombrado con un nombre demasiado largo. */
   @Test
   void patchList_withNameTooLong_returnsValidationProblemDetail() throws Exception {

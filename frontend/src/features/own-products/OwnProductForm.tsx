@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import { getCategoryById } from '../../api/catalog';
 import { ApiError, describeError, type ErrorPresentation, type FieldError } from '../../api/errors';
+import { useCategoryTranslation } from '../../api/useCategoryTranslation';
 import { isUnauthenticated } from '../../api/session';
 import type { BaseProduct, Category, UserProduct } from '../../api/types';
 import { getCurrentLanguage } from '../../i18n';
@@ -424,6 +425,7 @@ function ProductFormContent({
   const [selectedCategoryOverride, setSelectedCategoryOverride] = useState<
     Category | null | undefined
   >(undefined);
+  useCategoryTranslation(selectedCategoryOverride ?? null, setSelectedCategoryOverride);
   const selectedCategory =
     selectedCategoryOverride === undefined ? initialCategory : selectedCategoryOverride;
   const [categoryUnavailableId, setCategoryUnavailableId] = useState<string | null>(

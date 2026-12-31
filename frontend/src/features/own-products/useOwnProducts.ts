@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Category, UserProduct } from '../../api/types';
+import { useCategoryTranslation } from '../../api/useCategoryTranslation';
 import { usePagedList, type FetchPageParams } from '../../api/usePagedList';
 import { deleteUserProduct, getUserProducts } from '../../api/userProducts';
 
@@ -60,6 +61,7 @@ export interface UseOwnProductsOptions {
 
 export function useOwnProducts({ enabled = true }: UseOwnProductsOptions = {}) {
   const [category, setCategory] = useState<Category | null>(null);
+  useCategoryTranslation(category, setCategory);
   const [removed, setRemoved] = useState<{ key: string; ids: ReadonlySet<string> }>({
     key: '',
     ids: new Set(),
@@ -81,7 +83,7 @@ export function useOwnProducts({ enabled = true }: UseOwnProductsOptions = {}) {
     resetKey: filterKey,
     enabled,
   });
-  const { items } = paged;
+  const { items, reload } = paged;
 
   const activeRemoved = removed.key === filterKey ? removed.ids : EMPTY_REMOVED;
   const activeUpdated = updated.key === filterKey ? updated.byId : EMPTY_OVERRIDES;
@@ -112,8 +114,9 @@ export function useOwnProducts({ enabled = true }: UseOwnProductsOptions = {}) {
         ids.add(id);
         return { key: filterKey, ids };
       });
+      reload();
     },
-    [filterKey],
+    [filterKey, reload],
   );
 
   const updateProductInList = useCallback(

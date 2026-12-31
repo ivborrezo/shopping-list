@@ -227,16 +227,22 @@ describe('user product request builders', () => {
     });
   });
 
-  it('construye el alta desde un producto base sin campos cambiados', () => {
+  it('construye el alta desde un producto base con todos los valores del formulario y basedOnBaseId', () => {
     const base = BASE_PRODUCT_WITH_CALORIES;
     const values = formValuesFromBaseProduct(base);
 
     expect(buildCreateUserProductRequest(values, base)).toEqual({
       basedOnBaseId: base.id,
+      name: base.name,
+      description: base.description,
+      categoryId: base.categoryId,
+      defaultUnit: base.defaultUnit,
+      calories: base.calories,
+      caloriesPer: base.caloriesPer,
     });
   });
 
-  it('construye el alta desde un producto base con solo lo cambiado y null en los vaciados', () => {
+  it('construye el alta desde un producto base con los valores editados y null en los vaciados', () => {
     const base = BASE_PRODUCT_WITH_CALORIES;
     const values: UserProductFormValues = {
       ...formValuesFromBaseProduct(base),
@@ -251,7 +257,9 @@ describe('user product request builders', () => {
       name: 'Mi leche',
       description: null,
       categoryId: null,
+      defaultUnit: base.defaultUnit,
       calories: null,
+      caloriesPer: base.caloriesPer,
     });
   });
 

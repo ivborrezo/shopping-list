@@ -581,6 +581,61 @@ describe('AddToListPanel', () => {
     expect(onItemAdded).not.toHaveBeenCalled();
   });
 
+  it('actualiza el nombre de la categoría seleccionada en el catálogo del panel al cambiar de idioma', async () => {
+    panelFetch((url, init) => {
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && init.method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderPanel();
+    const dialog = await openPanel(user);
+    await within(dialog).findByText(BASE_PRODUCT_MILK.name);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Categoría' }));
+    const categoryDialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    await user.click(await within(categoryDialog).findByRole('radio', { name: 'Lácteos' }));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Categoría: Lácteos' }),
+    ).toBeInTheDocument();
+
+    await changeLanguage('en');
+
+    expect(
+      await within(dialog).findByRole('button', { name: 'Category: Dairy' }),
+    ).toBeInTheDocument();
+  });
+
+  it('actualiza el nombre de la categoría seleccionada en Mis productos del panel al cambiar de idioma', async () => {
+    panelFetch((url, init) => {
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && init.method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderPanel();
+    const dialog = await openPanel(user);
+    await user.click(within(dialog).getByRole('tab', { name: 'Mis productos' }));
+    await within(dialog).findByText(USER_PRODUCT_MILK.name);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Categoría' }));
+    const categoryDialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    await user.click(await within(categoryDialog).findByRole('radio', { name: 'Lácteos' }));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Categoría: Lácteos' }),
+    ).toBeInTheDocument();
+
+    await changeLanguage('en');
+
+    expect(
+      await within(dialog).findByRole('button', { name: 'Category: Dairy' }),
+    ).toBeInTheDocument();
+  });
+
   it('ignora productos inactivos en Mis productos', async () => {
     panelFetch((url, init) => {
       if (url.pathname === '/user-products' && init.method === 'GET') {

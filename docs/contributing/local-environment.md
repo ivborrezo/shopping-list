@@ -39,6 +39,10 @@ instalación y arranque del repositorio se describe en el
 - Las direcciones base del API Gateway, del proveedor de identidad y de sus
   páginas de registro y recuperación viven en `frontend/.env.development`,
   versionado para desarrollo.
+- El registro y la recuperación enlazan directamente con las páginas del
+  proveedor de identidad. Tras completar el registro se vuelve a la bienvenida
+  sin sesión de aplicación garantizada y hay que iniciar sesión (el proveedor
+  puede conservar su sesión SSO).
 
 ## Nomenclatura
 

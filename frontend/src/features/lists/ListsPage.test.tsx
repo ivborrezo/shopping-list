@@ -900,6 +900,40 @@ describe('ListsPage', () => {
     expect(postCalls).toBe(1);
   });
 
+  it('asocia el código Pattern de VALIDATION_FAILED al error de nombre requerido', async () => {
+    let patchCalls = 0;
+    listsFetch((url, init) => {
+      if (url.pathname === '/lists' && init.method === 'GET') {
+        return listPageResponse([LIST_1]);
+      }
+      if (url.pathname === `/lists/${LIST_1.id}` && init.method === 'PATCH') {
+        patchCalls += 1;
+        return problem({
+          status: 400,
+          code: 'VALIDATION_FAILED',
+          errors: [{ field: 'name', code: 'Pattern', message: 'must not be blank' }],
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders({ initialEntries: ['/listas'] });
+    await screen.findByText(LIST_1.name);
+    await user.click(
+      within(screen.getByRole('listitem')).getByRole('button', { name: 'Renombrar' }),
+    );
+    const input = screen.getByLabelText('Nombre de la lista');
+    await user.clear(input);
+    await user.type(input, 'Nombre válido');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Escribe un nombre para la lista.')).toBeInTheDocument();
+    expect(screen.queryByText('must not be blank')).not.toBeInTheDocument();
+    expect(input).toHaveValue('Nombre válido');
+    expect(patchCalls).toBe(1);
+  });
+
   it('muestra bajo el formulario VALIDATION_FAILED sin errores por campo', async () => {
     listsFetch((url, init) => {
       if (url.pathname === '/lists' && init.method === 'GET') {

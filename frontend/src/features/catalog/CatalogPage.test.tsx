@@ -485,6 +485,33 @@ describe('CatalogPage', () => {
     expect(clearRequest.url.searchParams.has('text')).toBe(false);
   });
 
+  it('actualiza el nombre de la categoría seleccionada al cambiar de idioma', async () => {
+    const user = userEvent.setup();
+    catalogFetch((url, init) => {
+      if (url.pathname === '/base-products') {
+        return baseProductPageResponse([BASE_PRODUCT_MILK]);
+      }
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && init.method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+
+    renderWithProviders({ initialEntries: ['/productos/catalogo'] });
+    expect(await screen.findByText(BASE_PRODUCT_MILK.name)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Categoría' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    await user.click(await within(dialog).findByRole('radio', { name: 'Lácteos' }));
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+
+    await changeLanguage('en');
+
+    expect(await screen.findByRole('button', { name: 'Category: Dairy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Category: Lácteos' })).not.toBeInTheDocument();
+  });
+
   it('reinicia a la primera página al cambiar la búsqueda, cancela la petición y descarta respuestas obsoletas', async () => {
     const user = userEvent.setup();
     const page0 = Array.from({ length: 20 }, (_, index) => makeBaseProduct(index + 1));

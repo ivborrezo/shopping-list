@@ -82,6 +82,15 @@ Queda disponible en `http://localhost:5173`. La configuración local del API
 Gateway, del proveedor de identidad y de sus páginas de registro y
 recuperación vive en `frontend/.env.development`, versionado para desarrollo.
 
+## Registro y recuperación de contraseña
+
+Los enlaces «Crear cuenta» y «¿Has olvidado tu contraseña?» llevan
+directamente a las páginas gestionadas por el proveedor de identidad. Al
+completar el registro, la aplicación vuelve a la pantalla de bienvenida sin
+garantizar una sesión de aplicación: el usuario debe pulsar «Iniciar sesión»
+aunque el proveedor pueda conservar su sesión SSO. El inicio y el cierre de
+sesión sí pasan por el API Gateway.
+
 ## Verificación
 
 ```bash

@@ -222,7 +222,7 @@ describe('OwnProductForm', () => {
     expect(new URL(String(listRequest?.[0])).searchParams.get('page')).toBe('0');
   });
 
-  it('en el alta desde un producto base muestra la categoría por identificador y envía solo basedOnBaseId si no cambia nada', async () => {
+  it('en el alta desde un producto base muestra la categoría por identificador y envía todos los valores visibles con basedOnBaseId', async () => {
     const user = userEvent.setup();
     let categoryDetailCalls = 0;
     const created = withName(USER_PRODUCT_MILK, BASE_PRODUCT_MILK.name);
@@ -263,11 +263,17 @@ describe('OwnProductForm', () => {
     });
     expect(requestBody(requests(fetchMock, 'POST', '/user-products')[0]!)).toEqual({
       basedOnBaseId: BASE_PRODUCT_MILK.id,
+      name: BASE_PRODUCT_MILK.name,
+      description: BASE_PRODUCT_MILK.description,
+      categoryId: CATEGORY_DAIRY.id,
+      defaultUnit: 'L',
+      calories: null,
+      caloriesPer: 'ML',
     });
     expect(router.state.location.pathname).toBe('/productos/mis-productos');
   });
 
-  it('en el alta desde un producto base envía basedOnBaseId y solo los campos cambiados', async () => {
+  it('en el alta desde un producto base envía todos los valores del formulario con los cambios y basedOnBaseId', async () => {
     const user = userEvent.setup();
     const created = withName(USER_PRODUCT_MILK, 'Leche desnatada');
     const fetchMock = formFetch((url, init) => {
@@ -300,7 +306,56 @@ describe('OwnProductForm', () => {
     expect(requestBody(requests(fetchMock, 'POST', '/user-products')[0]!)).toEqual({
       basedOnBaseId: BASE_PRODUCT_MILK.id,
       name: 'Leche desnatada',
+      description: BASE_PRODUCT_MILK.description,
       categoryId: CATEGORY_BAKERY.id,
+      defaultUnit: 'L',
+      calories: null,
+      caloriesPer: 'ML',
+    });
+  });
+
+  it('en el alta desde un producto base envía los valores visibles aunque cambie el idioma antes de guardar', async () => {
+    const user = userEvent.setup();
+    const created = withName(USER_PRODUCT_MILK, BASE_PRODUCT_MILK.name);
+    const fetchMock = formFetch((url, init) => {
+      const method = init.method ?? 'GET';
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      if (url.pathname === '/user-products' && method === 'POST') {
+        return json(created);
+      }
+      return undefined;
+    });
+    renderWithProviders({
+      initialEntries: [
+        {
+          pathname: '/productos/mis-productos/nuevo',
+          state: { baseProduct: BASE_PRODUCT_MILK, from: '/productos/catalogo' },
+        },
+      ],
+    });
+
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+    await changeLanguage('en');
+    expect(await screen.findByRole('button', { name: 'Category: Dairy' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue(BASE_PRODUCT_MILK.name);
+    expect(screen.getByLabelText('Description')).toHaveValue(BASE_PRODUCT_MILK.description);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(requests(fetchMock, 'POST', '/user-products')).toHaveLength(1);
+    });
+    expect(requestBody(requests(fetchMock, 'POST', '/user-products')[0]!)).toEqual({
+      basedOnBaseId: BASE_PRODUCT_MILK.id,
+      name: BASE_PRODUCT_MILK.name,
+      description: BASE_PRODUCT_MILK.description,
+      categoryId: CATEGORY_DAIRY.id,
+      defaultUnit: 'L',
+      calories: null,
+      caloriesPer: 'ML',
     });
   });
 
@@ -550,6 +605,32 @@ describe('OwnProductForm', () => {
     expect(categoryCalls).toHaveLength(2);
     expect(requestHeader(categoryCalls[1]!, 'Accept-Language')).toBe('en');
     expect(requests(fetchMock, 'GET', `/user-products/${USER_PRODUCT_MILK.id}`)).toHaveLength(1);
+  });
+
+  it('actualiza el nombre de la categoría elegida manualmente al cambiar de idioma', async () => {
+    const user = userEvent.setup();
+    const fetchMock = formFetch((url, init) => {
+      const method = init.method ?? 'GET';
+      if (url.pathname === `/categories/${CATEGORY_DAIRY.id}` && method === 'GET') {
+        const language = new Headers(init.headers).get('Accept-Language');
+        return json({ ...CATEGORY_DAIRY, name: language === 'en' ? 'Dairy' : 'Lácteos' });
+      }
+      return undefined;
+    });
+    renderWithProviders({ initialEntries: ['/productos/mis-productos/nuevo'] });
+
+    await user.click(await screen.findByRole('button', { name: 'Categoría' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoría' });
+    await user.click(await within(dialog).findByRole('radio', { name: 'Lácteos' }));
+    expect(await screen.findByRole('button', { name: 'Categoría: Lácteos' })).toBeInTheDocument();
+
+    await changeLanguage('en');
+
+    expect(await screen.findByRole('button', { name: 'Category: Dairy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Category: Lácteos' })).not.toBeInTheDocument();
+    const detailCalls = requests(fetchMock, 'GET', `/categories/${CATEGORY_DAIRY.id}`);
+    expect(detailCalls).toHaveLength(1);
+    expect(requestHeader(detailCalls[0]!, 'Accept-Language')).toBe('en');
   });
 
   it('muestra productForm.categoryUnavailable si la categoría cargada no existe y no deja guardar con ella', async () => {
@@ -905,15 +986,17 @@ describe('OwnProductForm', () => {
 
   it('vuelve a Mis productos con el aviso y retira la fila si al guardar el producto ya no existe', async () => {
     const user = userEvent.setup();
-    formFetch((url, init) => {
+    let removed = false;
+    const fetchMock = formFetch((url, init) => {
       const method = init.method ?? 'GET';
       if (url.pathname === '/user-products' && method === 'GET') {
-        return userProductPageResponse([USER_PRODUCT_MILK]);
+        return userProductPageResponse(removed ? [] : [USER_PRODUCT_MILK]);
       }
       if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && method === 'GET') {
         return json(USER_PRODUCT_MILK);
       }
       if (url.pathname === `/user-products/${USER_PRODUCT_MILK.id}` && method === 'PATCH') {
+        removed = true;
         return problem({ status: 404, code: 'USER_PRODUCT_NOT_FOUND' });
       }
       return undefined;
@@ -932,6 +1015,9 @@ describe('OwnProductForm', () => {
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/productos/mis-productos');
+    });
+    await waitFor(() => {
+      expect(requests(fetchMock, 'GET', '/user-products')).toHaveLength(2);
     });
     expect(screen.queryByText(USER_PRODUCT_MILK.name)).not.toBeInTheDocument();
   });
