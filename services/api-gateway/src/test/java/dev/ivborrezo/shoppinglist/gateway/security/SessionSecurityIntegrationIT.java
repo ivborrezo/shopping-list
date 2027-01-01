@@ -16,6 +16,7 @@ import dev.ivborrezo.shoppinglist.gateway.support.OidcLoginTestClient.LoginSessi
 import dev.ivborrezo.shoppinglist.gateway.support.TestOidcProvider;
 import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
 import dev.ivborrezo.shoppinglist.testsupport.TestUsers;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterAll;
@@ -44,8 +45,9 @@ import org.springframework.web.server.session.WebSessionManager;
  *
  * <p>Cubre el relay del token de acceso hacia el servicio de destino, la exigencia de CSRF en
  * mutaciones con sesión, la precedencia del {@code 401} sobre el {@code 403}, el cierre de sesión
- * con invalidación de la cookie, la expiración por inactividad y el rechazo de sesiones con sujeto
- * no UUID o con un {@code id_token} de emisor desconocido.
+ * con invalidación de la cookie, la expiración por inactividad y la vuelta al origen de la interfaz
+ * sin crear sesión cuando el callback falla por sujeto no UUID o {@code id_token} de emisor
+ * desconocido.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -57,6 +59,8 @@ class SessionSecurityIntegrationIT {
   private static final String CSRF_COOKIE = OidcLoginTestClient.CSRF_COOKIE;
 
   private static final String CSRF_HEADER = OidcLoginTestClient.CSRF_HEADER;
+
+  private static final String FRONTEND_ORIGIN = "http://localhost:5173";
 
   private static final GatewayTestDestinations DESTINATIONS = GatewayTestDestinations.start();
 
@@ -198,12 +202,15 @@ class SessionSecurityIntegrationIT {
   }
 
   @Test
-  void logout_invalidatesSessionAndClearsCookie() {
+  void logout_returnsContinueUrlAndClearsCookie() {
     LoginSession session = loginClient.login();
 
     ExchangeResult result = loginClient.logout(session);
 
-    assertThat(result.getStatus()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(result.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(result.getResponseHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+    assertThat(new String(result.getResponseBodyContent(), StandardCharsets.UTF_8))
+        .contains("\"continueUrl\":\"/logout/continue?ticket=");
 
     ResponseCookie cleared = result.getResponseCookies().getFirst(SESSION_COOKIE);
     assertThat(cleared).isNotNull();
@@ -214,7 +221,7 @@ class SessionSecurityIntegrationIT {
   @Test
   void oldCookieAfterLogout_returns401() {
     LoginSession session = loginClient.login();
-    assertThat(loginClient.logout(session).getStatus()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(loginClient.logout(session).getStatus()).isEqualTo(HttpStatus.OK);
 
     webTestClient
         .get()
@@ -252,24 +259,24 @@ class SessionSecurityIntegrationIT {
   }
 
   @Test
-  void sessionWithNonUuidSubject_returns401() {
+  void sessionWithNonUuidSubject_redirectsToFrontendWithoutSession() {
     ExchangeResult callback =
         loginClient.loginExpectingRejection(
             TestUsers.USER_1, TestJwtFactory.token().subject("not-a-uuid"));
 
-    assertThat(callback.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    assertThat(new String(callback.getResponseBodyContent()))
-        .contains("\"code\":\"UNAUTHENTICATED\"");
+    assertThat(callback.getStatus()).isEqualTo(HttpStatus.FOUND);
+    assertThat(callback.getResponseHeaders().getLocation()).hasToString(FRONTEND_ORIGIN);
+    assertThat(callback.getResponseCookies().getFirst(SESSION_COOKIE)).isNull();
   }
 
   @Test
-  void idTokenWithUnknownIssuer_returns401() {
+  void idTokenWithUnknownIssuer_redirectsToFrontendWithoutSession() {
     ExchangeResult callback =
         loginClient.loginExpectingRejection(
             TestUsers.USER_1, TestJwtFactory.token().issuer("http://unknown-issuer.test"));
 
-    assertThat(callback.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    assertThat(new String(callback.getResponseBodyContent()))
-        .contains("\"code\":\"UNAUTHENTICATED\"");
+    assertThat(callback.getStatus()).isEqualTo(HttpStatus.FOUND);
+    assertThat(callback.getResponseHeaders().getLocation()).hasToString(FRONTEND_ORIGIN);
+    assertThat(callback.getResponseCookies().getFirst(SESSION_COOKIE)).isNull();
   }
 }

@@ -145,6 +145,30 @@ class CorsIntegrationIT {
   }
 
   @Test
+  void preflightForSessionController_isAnsweredWithCorsPolicy() {
+    ExchangeResult result =
+        webTestClient
+            .options()
+            .uri("/session")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+            .header(
+                HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                "Authorization, Content-Type, Accept-Language, X-Correlation-Id, X-XSRF-TOKEN")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult();
+
+    assertAllowedCors(result);
+    assertAllowedMethods(result);
+    assertAllowedHeaders(result);
+    assertMaxAge(result);
+    assertCorrelationHeader(result);
+    verifyNotForwarded("/session");
+  }
+
+  @Test
   void simpleRequestFromAllowedOrigin_receivesExposedCorrelationId() {
     ExchangeResult result =
         webTestClient

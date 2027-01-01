@@ -35,6 +35,12 @@ public final class TestOidcProvider {
   /** Token de acceso opaco que devuelve el proveedor de test. */
   public static final String ACCESS_TOKEN = CANARY_PREFIX + "access-credential";
 
+  /** Nombre que devuelve el userinfo del proveedor de test por defecto. */
+  public static final String USER_NAME = "Test User";
+
+  /** Correo que devuelve el userinfo del proveedor de test por defecto. */
+  public static final String USER_EMAIL = "test.user@shopping-list.local";
+
   private static final String REALM_PATH = "/realms/shopping-list-test";
 
   private static final String JWKS_PATH = REALM_PATH + "/protocol/openid-connect/certs";
@@ -129,6 +135,21 @@ public final class TestOidcProvider {
   }
 
   /**
+   * Publica el intercambio de código por tokens con nombre y correo en el userinfo.
+   *
+   * <p>Los valores nulos o en blanco se omiten del userinfo para reproducir proveedores que no
+   * aportan esos datos.
+   *
+   * @param nonce valor de la petición de autorización que debe transportar el {@code id_token}
+   * @param subject identificador del usuario autenticado
+   * @param name nombre del usuario o {@code null} para omitirlo
+   * @param email correo del usuario o {@code null} para omitirlo
+   */
+  public void stubTokenExchange(String nonce, UUID subject, String name, String email) {
+    stubTokenExchange(nonce, subject, TestJwtFactory.token().subject(subject), name, email);
+  }
+
+  /**
    * Publica el intercambio de código con un {@code id_token} personalizado.
    *
    * <p>La personalización permite reproducir tokens con emisor o sujeto inválidos. El proveedor
@@ -140,6 +161,11 @@ public final class TestOidcProvider {
    * @param idTokenFactory fábrica del {@code id_token} con el sujeto y el emisor deseados
    */
   public void stubTokenExchange(String nonce, UUID subject, TestJwtFactory idTokenFactory) {
+    stubTokenExchange(nonce, subject, idTokenFactory, USER_NAME, USER_EMAIL);
+  }
+
+  private void stubTokenExchange(
+      String nonce, UUID subject, TestJwtFactory idTokenFactory, String name, String email) {
     String idToken = idTokenFactory.nonce(nonce).audience(CLIENT_ID).build();
     server.stubFor(
         post(urlPathEqualTo(TOKEN_PATH))
@@ -151,12 +177,20 @@ public final class TestOidcProvider {
                     """
                         .formatted(ACCESS_TOKEN, idToken))));
     server.stubFor(
-        get(urlPathEqualTo(USER_INFO_PATH))
-            .willReturn(
-                okJson(
-                    """
-                    {"sub":"%s","preferred_username":"test-user","name":"Test User"}
-                    """
-                        .formatted(subject))));
+        get(urlPathEqualTo(USER_INFO_PATH)).willReturn(okJson(userInfo(subject, name, email))));
+  }
+
+  private String userInfo(UUID subject, String name, String email) {
+    StringBuilder body =
+        new StringBuilder("{\"sub\":\"")
+            .append(subject)
+            .append("\",\"preferred_username\":\"test-user\"");
+    if (name != null && !name.isBlank()) {
+      body.append(",\"name\":\"").append(name).append('"');
+    }
+    if (email != null && !email.isBlank()) {
+      body.append(",\"email\":\"").append(email).append('"');
+    }
+    return body.append('}').toString();
   }
 }

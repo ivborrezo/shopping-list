@@ -26,3 +26,7 @@ api-gateway:
     requests: 120
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8083/realms/shopping-list}
+
+gateway:
+  frontend:
+    base-url: ${FRONTEND_BASE_URL:http://localhost:5173}

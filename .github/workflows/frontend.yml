@@ -1,0 +1,113 @@
+name: frontend CI
+
+# Trigger policy (ADR-009, Decisión 4):
+#   - paths del componente frontend
+#   - docs/cicd/** (documentación operativa del pipeline)
+#   - el propio workflow (self-validation: un typo en el YAML se
+#     descubre al re-ejecutarse)
+#   - services/api-gateway/** y services/auth-service/** (el borde y el
+#     proveedor de identidad forman parte del escenario de las E2E)
+#   - services/*/docs/api-contract.yaml (contratos consumidos a través
+#     del gateway)
+#   - docker-compose.yml y .env.example (escenario local de las E2E)
+on:
+  push:
+    paths:
+      - frontend/**
+      - docs/cicd/**
+      - .github/workflows/frontend.yml
+      - services/api-gateway/**
+      - services/auth-service/**
+      - services/*/docs/api-contract.yaml
+      - docker-compose.yml
+      - .env.example
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  component:
+    name: Component checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # Orden fail-fast: lo barato y estático antes que tests y build.
+      # Todos los steps son bloqueantes.
+      - name: Prettier check
+        working-directory: frontend
+        run: npm run format:check
+
+      - name: ESLint check
+        working-directory: frontend
+        run: npm run lint
+
+      - name: TypeScript check (tsc --noEmit)
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Component tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  e2e:
+    name: E2E tests
+    needs: component
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # El escenario compuesto lee las credenciales locales de .env;
+      # la plantilla versionada es .env.example y .env queda ignorado.
+      - name: Prepare local environment file
+        run: cp .env.example .env
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # --wait espera a que los healthchecks de todos los servicios
+      # estén sanos antes de arrancar las pruebas de navegador.
+      - name: Start Compose stack and wait for healthchecks
+        run: docker compose up -d --build --wait
+
+      # Chromium se instala fuera de npm ci para no mezclar el ciclo
+      # de dependencias del proyecto con los binarios del navegador.
+      - name: Install Chromium for Playwright
+        working-directory: frontend
+        run: npx playwright install chromium
+
+      - name: Run E2E suite
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore

@@ -22,6 +22,7 @@ class GatewaySecurityPropertiesTest {
     assertThat(properties.rolesClaim()).isEqualTo("roles");
     assertThat(properties.sessionTtl()).isEqualTo(Duration.ofMinutes(30));
     assertThat(properties.maxSessions()).isEqualTo(10_000);
+    assertThat(properties.logoutTicketTtl()).isEqualTo(Duration.ofSeconds(10));
   }
 
   @Test
@@ -32,6 +33,7 @@ class GatewaySecurityPropertiesTest {
     source.put("roles-claim", "realm_roles");
     source.put("session-ttl", "5m");
     source.put("max-sessions", "42");
+    source.put("logout-ticket-ttl", "3s");
 
     GatewaySecurityProperties properties = bind(source);
 
@@ -39,6 +41,7 @@ class GatewaySecurityPropertiesTest {
     assertThat(properties.rolesClaim()).isEqualTo("realm_roles");
     assertThat(properties.sessionTtl()).isEqualTo(Duration.ofMinutes(5));
     assertThat(properties.maxSessions()).isEqualTo(42);
+    assertThat(properties.logoutTicketTtl()).isEqualTo(Duration.ofSeconds(3));
   }
 
   @Test
@@ -57,6 +60,13 @@ class GatewaySecurityPropertiesTest {
   void nonPositiveMaxSessions_isRejected() {
     assertThatThrownBy(() -> bind(Map.of("issuer-uri", "http://issuer.test", "max-sessions", "0")))
         .hasRootCauseMessage("api-gateway.security.max-sessions must be positive");
+  }
+
+  @Test
+  void nonPositiveLogoutTicketTtl_isRejected() {
+    assertThatThrownBy(
+            () -> bind(Map.of("issuer-uri", "http://issuer.test", "logout-ticket-ttl", "0s")))
+        .hasRootCauseMessage("api-gateway.security.logout-ticket-ttl must be positive");
   }
 
   private GatewaySecurityProperties bind(Map<String, String> values) {

@@ -140,9 +140,9 @@ cp .env.example .env   # solo la primera vez
 docker compose up -d
 ```
 
-Esto levanta los siete contenedores del sistema: `auth-db` y `auth-service`
+Esto levanta los ocho contenedores del sistema: `auth-db` y `auth-service`
 (el proveedor de identidad), `product-db`, `product-service`, `list-db`,
-`list-service` y `api-gateway`. La imagen del gateway fija el perfil
+`list-service`, `api-gateway` y `mailpit` (correo de pruebas). La imagen del gateway fija el perfil
 `docker`, resuelve los servicios por DNS interno y publica el `8080`; el
 proveedor de identidad queda enlazado a `127.0.0.1:8083` para las
 redirecciones OIDC del navegador.
@@ -159,7 +159,7 @@ rebuild.
 **Verificación:**
 
 ```bash
-docker compose ps                          # 7 contenedores healthy/Up
+docker compose ps                          # 8 contenedores healthy/Up
 curl -s http://localhost:8080/actuator/health
 curl -s http://localhost:8080/categories   # 401 UNAUTHENTICATED sin token
 ```

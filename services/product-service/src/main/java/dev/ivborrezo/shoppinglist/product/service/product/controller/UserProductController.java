@@ -93,16 +93,20 @@ public class UserProductController {
   }
 
   /**
-   * Edita parcialmente un producto de usuario propio por su identificador, aplicando solo los
-   * campos no nulos del body.
+   * Edita parcialmente un producto de usuario propio por su identificador, distinguiendo campo
+   * ausente, {@code null} y valor.
    *
-   * <p>La propiedad se verifica contra el usuario autenticado: si el producto pertenece a otro
-   * usuario, la edición se rechaza con {@code 403 OWNER_MISMATCH}. El contenido de los productos de
-   * usuario es monolingüe, por lo que el endpoint no resuelve textos localizados.
+   * <p>Un campo ausente no se toca; un campo con {@code null} se vacía en {@code description},
+   * {@code categoryId} y {@code calories}, y se rechaza con {@code VALIDATION_FAILED} en {@code
+   * name}, {@code defaultUnit} y {@code caloriesPer}; un campo con valor se actualiza. {@code
+   * description: ""} equivale a vaciar la descripción y {@code basedOnBaseId} se ignora. La
+   * propiedad se verifica contra el usuario autenticado: si el producto pertenece a otro usuario,
+   * la edición se rechaza con {@code 403 OWNER_MISMATCH}. El contenido de los productos de usuario
+   * es monolingüe, por lo que el endpoint no resuelve textos localizados.
    *
    * @param id identificador del producto a editar
    * @param userId identificador del usuario autenticado, resuelto desde el JWT
-   * @param request petición con los campos a modificar, validada con Bean Validation
+   * @param request petición con los campos a modificar, con presencia por campo
    * @return DTO del producto de usuario tras aplicar los cambios
    */
   @PatchMapping("/{id}")

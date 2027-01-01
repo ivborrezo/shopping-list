@@ -271,6 +271,13 @@ Validation.
 Un body no procesable responde `VALIDATION_FAILED` sin `errors`: el error se
 detecta antes de disponer de errores por campo.
 
+Además, los servicios pueden lanzar `VALIDATION_FAILED` como error de negocio
+sin array `errors`: es el caso de un `PATCH` que envía `null` en un campo no
+anulable (`name`, `defaultUnit` o `caloriesPer` en
+`PATCH /user-products/{id}`). El código sigue identificando un fallo de
+validación de la entrada, pero no todos sus usos proceden del manejador de
+Bean Validation ni llevan `errors`.
+
 La negativa de la Decisión 4 a depender del vocabulario de Hibernate
 Validator queda, por tanto, extendida a los códigos sintéticos de Spring
 MVC: el consumidor no puede leer el `code` por entrada como el nombre de una

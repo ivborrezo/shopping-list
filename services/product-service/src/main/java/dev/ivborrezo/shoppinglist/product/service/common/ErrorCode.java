@@ -7,8 +7,9 @@ package dev.ivborrezo.shoppinglist.product.service.common;
  * <p>Cada valor fija el HTTP status y el título estable en inglés del error; el {@code code}
  * serializado en el {@code ProblemDetail} es el nombre de la constante.
  *
- * <p>{@code VALIDATION_FAILED} es un valor reservado de nivel superior que solo usa el manejador de
- * validación: nunca se lanza desde un servicio.
+ * <p>{@code VALIDATION_FAILED} es el valor de nivel superior que usa el manejador de validación y
+ * que también lanzan los servicios cuando una petición llega con un campo no anulable a {@code
+ * null}.
  */
 public enum ErrorCode {
   CATEGORY_NOT_FOUND(404, "Category not found"),

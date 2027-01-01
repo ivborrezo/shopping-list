@@ -110,7 +110,9 @@ paths:
         Solo el propietario autenticado puede consultarla. Si la lista no
         existe responde `404 LIST_NOT_FOUND`; si pertenece a otro usuario
         responde `403 OWNER_MISMATCH`. El propietario se deriva del token
-        `Bearer` JWT (ADR-019).
+        `Bearer` JWT (ADR-019). Los `items` se devuelven con los pendientes
+        primero y después los comprados; dentro de cada grupo por `addedAt`
+        ascendente y, a igualdad de `addedAt`, por orden de inserción.
       parameters:
         - name: id
           in: path
@@ -120,7 +122,10 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Lista encontrada, con sus ítems.
+          description: >
+            Lista encontrada, con sus ítems: pendientes primero y después
+            comprados; dentro de cada grupo por `addedAt` ascendente y, a
+            igualdad de `addedAt`, por orden de inserción.
           content:
             application/json:
               schema:
@@ -140,7 +145,10 @@ paths:
       tags: [lists]
       summary: Renombrar una lista
       description: >
-        Edición parcial de la lista: actualiza `name` si se envía. Solo el
+        Edición parcial de la lista: actualiza `name` si se envía con valor. Si
+        `name` está ausente o es `null`, la lista conserva su nombre actual; si
+        está presente, no puede estar vacío ni contener solo espacios y responde
+        `400 VALIDATION_FAILED` con el error por campo correspondiente. Solo el
         propietario autenticado puede renombrarla: si la lista no existe
         responde `404 LIST_NOT_FOUND` y si pertenece a otro usuario responde
         `403 OWNER_MISMATCH`. Publica el evento de dominio `list.renamed`.
@@ -572,6 +580,8 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+          description: >
+            No puede estar vacío ni contener solo espacios.
 
     UpdateListRequest:
       type: object
@@ -579,7 +589,13 @@ components:
         name:
           type: string
           nullable: true
+          minLength: 1
           maxLength: 128
+          pattern: '\S'
+          description: >
+            Si está presente, no puede estar vacío ni contener solo espacios
+            (`400 VALIDATION_FAILED` con `errors[].field: name`); si está ausente
+            o es `null`, la lista conserva su nombre actual.
 
     ListItem:
       type: object
@@ -602,6 +618,10 @@ components:
         purchased:
           type: boolean
           default: false
+        addedAt:
+          type: string
+          format: date-time
+          description: Instante en que el ítem se añadió a la lista.
 
     AddListItemRequest:
       type: object

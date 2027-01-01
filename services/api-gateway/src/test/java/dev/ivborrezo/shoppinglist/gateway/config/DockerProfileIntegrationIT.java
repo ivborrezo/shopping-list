@@ -2,6 +2,7 @@ package dev.ivborrezo.shoppinglist.gateway.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ivborrezo.shoppinglist.gateway.security.GatewayFrontendProperties;
 import dev.ivborrezo.shoppinglist.gateway.security.GatewaySecurityProperties;
 import dev.ivborrezo.shoppinglist.testsupport.TestJwksServer;
 import dev.ivborrezo.shoppinglist.testsupport.TestJwtFactory;
@@ -51,6 +52,8 @@ class DockerProfileIntegrationIT {
 
   private final GatewaySecurityProperties securityProperties;
 
+  private final GatewayFrontendProperties frontendProperties;
+
   private final String resourceServerIssuerUri;
 
   /**
@@ -59,6 +62,7 @@ class DockerProfileIntegrationIT {
    * @param webTestClient cliente contra el servidor real en puerto aleatorio
    * @param clientRegistrationRepository registro de clientes OAuth2 enlazado desde configuración
    * @param securityProperties propiedades de identidad y sesión del borde
+   * @param frontendProperties origen de la interfaz enlazado por el perfil
    * @param resourceServerIssuerUri emisor configurado para el Resource Server JWT
    */
   @Autowired
@@ -66,11 +70,13 @@ class DockerProfileIntegrationIT {
       WebTestClient webTestClient,
       ReactiveClientRegistrationRepository clientRegistrationRepository,
       GatewaySecurityProperties securityProperties,
+      GatewayFrontendProperties frontendProperties,
       @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}")
           String resourceServerIssuerUri) {
     this.webTestClient = webTestClient;
     this.clientRegistrationRepository = clientRegistrationRepository;
     this.securityProperties = securityProperties;
+    this.frontendProperties = frontendProperties;
     this.resourceServerIssuerUri = resourceServerIssuerUri;
   }
 
@@ -129,6 +135,11 @@ class DockerProfileIntegrationIT {
   void dockerProfile_usesPublicIssuerForValidation() {
     assertThat(securityProperties.issuerUri()).isEqualTo(PUBLIC_REALM);
     assertThat(resourceServerIssuerUri).isEqualTo(PUBLIC_REALM);
+  }
+
+  @Test
+  void dockerProfile_bindsFrontendOrigin() {
+    assertThat(frontendProperties.baseUrl()).isEqualTo("http://localhost:5173");
   }
 
   @Test

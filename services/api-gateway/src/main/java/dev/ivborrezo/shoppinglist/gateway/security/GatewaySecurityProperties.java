@@ -15,6 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param rolesClaim claim que transporta los roles
  * @param sessionTtl tiempo máximo de inactividad de una sesión
  * @param maxSessions número máximo de sesiones concurrentes en memoria
+ * @param logoutTicketTtl tiempo de vida de un ticket de continuación del cierre de sesión
  */
 @ConfigurationProperties("api-gateway.security")
 public record GatewaySecurityProperties(
@@ -22,7 +23,8 @@ public record GatewaySecurityProperties(
     @DefaultValue("sub") String principalClaim,
     @DefaultValue("roles") String rolesClaim,
     @DefaultValue("30m") Duration sessionTtl,
-    @DefaultValue("10000") int maxSessions) {
+    @DefaultValue("10000") int maxSessions,
+    @DefaultValue("10s") Duration logoutTicketTtl) {
 
   /**
    * Valida que los claims y las cotas de sesión tengan valores utilizables.
@@ -44,6 +46,9 @@ public record GatewaySecurityProperties(
     }
     if (maxSessions < 1) {
       throw new IllegalArgumentException("api-gateway.security.max-sessions must be positive");
+    }
+    if (logoutTicketTtl == null || logoutTicketTtl.isZero() || logoutTicketTtl.isNegative()) {
+      throw new IllegalArgumentException("api-gateway.security.logout-ticket-ttl must be positive");
     }
   }
 }

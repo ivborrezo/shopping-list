@@ -47,8 +47,9 @@ comprueban la propiedad frente al token
 
 Los errores siguen un contrato único: RFC 9457 `ProblemDetail`
 (`application/problem+json`) con extensión `code` y un catálogo estable de
-códigos `ErrorCode` (con `VALIDATION_FAILED` reservado), sin localización de
-mensajes en el backend (la localización es del frontend). Ver
+códigos `ErrorCode` (con `VALIDATION_FAILED` para los errores de validación y
+para los servicios que rechazan `null` en campos no anulables), sin localización
+de mensajes en el backend (la localización es del frontend). Ver
 [ADR-014](../../../docs/adr/ADR-014-estrategia-de-manejo-de-errores.md).
 
 ## Tablas y migraciones

@@ -223,15 +223,19 @@ public class UserProductService {
    * Crea un producto de usuario, copiando del producto base los campos ausentes del body cuando
    * {@code basedOnBaseId} está presente.
    *
-   * <p>Si {@code basedOnBaseId} se indica, {@code name} y {@code description} se resuelven desde el
-   * producto base en el locale de la petición y el resto de campos ausentes se copian del snapshot;
-   * los valores del body prevalecen sobre los copiados. Sin {@code basedOnBaseId}, {@code name},
-   * {@code defaultUnit} y {@code caloriesPer} son obligatorios. {@code basedOnBaseId} se persiste
+   * <p>Si {@code basedOnBaseId} se indica, {@code name} se resuelve desde el producto base en el
+   * locale de la petición y los campos ausentes del body se copian del snapshot; los valores del
+   * body prevalecen sobre los copiados. En los campos anulables ({@code description}, {@code
+   * categoryId} y {@code calories}), un campo presente con {@code null} se vacía sin copiar el
+   * valor del base y {@code description: ""} equivale a vaciar la descripción. Sin {@code
+   * basedOnBaseId}, {@code name}, {@code defaultUnit} y {@code caloriesPer} son obligatorios y
+   * {@code null} en los campos anulables deja el campo sin valor. {@code basedOnBaseId} se persiste
    * como trazabilidad inmutable del producto de origen y el propietario se asigna desde el usuario
    * autenticado.
    *
    * @param userId identificador del usuario autenticado que crea el producto
-   * @param request petición con los datos del producto de usuario
+   * @param request petición con los datos del producto de usuario, con presencia por campo en los
+   *     campos anulables
    * @param locale idioma en el que se resuelven el nombre y la descripción del producto base
    * @return DTO del producto de usuario recién creado
    * @throws BusinessException con ErrorCode.INVALID_BASE_PRODUCT si el producto base indicado no
@@ -245,7 +249,7 @@ public class UserProductService {
    */
   @Transactional
   public UserProductResponse create(UUID userId, CreateUserProductRequest request, Locale locale) {
-    @Nullable UUID basedOnBasePublicId = request.basedOnBaseId();
+    @Nullable UUID basedOnBasePublicId = request.getBasedOnBaseId();
     @Nullable BaseProduct base = null;
     if (basedOnBasePublicId != null) {
       base =
@@ -258,7 +262,7 @@ public class UserProductService {
                           "Base product with public id " + basedOnBasePublicId + " not found"));
     }
 
-    @Nullable String name = request.name();
+    @Nullable String name = request.getName();
     if (name == null || name.isBlank()) {
       if (base != null) {
         name = baseProductService.resolveName(base, locale);
@@ -268,31 +272,41 @@ public class UserProductService {
       }
     }
 
-    @Nullable String description = request.description();
-    if (description == null && base != null) {
+    @Nullable String description;
+    if (request.hasDescription()) {
+      @Nullable String requestedDescription = request.getDescription();
+      description =
+          requestedDescription == null || requestedDescription.isEmpty()
+              ? null
+              : requestedDescription;
+    } else if (base != null) {
       description = baseProductService.resolveDescription(base, locale);
+    } else {
+      description = null;
     }
 
     @Nullable Long categoryId = null;
     @Nullable UUID categoryPublicId = null;
-    @Nullable UUID requestCategoryId = request.categoryId();
-    if (requestCategoryId != null) {
-      Category category =
-          categoryRepository
-              .findByPublicId(requestCategoryId)
-              .orElseThrow(
-                  () ->
-                      new BusinessException(
-                          ErrorCode.INVALID_CATEGORY,
-                          "Category with public id " + requestCategoryId + " not found"));
-      categoryId = Objects.requireNonNull(category.getId());
-      categoryPublicId = category.getPublicId();
+    @Nullable UUID requestCategoryId = request.getCategoryId();
+    if (request.hasCategoryId()) {
+      if (requestCategoryId != null) {
+        Category category =
+            categoryRepository
+                .findByPublicId(requestCategoryId)
+                .orElseThrow(
+                    () ->
+                        new BusinessException(
+                            ErrorCode.INVALID_CATEGORY,
+                            "Category with public id " + requestCategoryId + " not found"));
+        categoryId = Objects.requireNonNull(category.getId());
+        categoryPublicId = category.getPublicId();
+      }
     } else if (base != null) {
       categoryId = base.getCategoryId();
       categoryPublicId = resolveCategoryPublicId(categoryId);
     }
 
-    @Nullable UnitEnum defaultUnit = request.defaultUnit();
+    @Nullable UnitEnum defaultUnit = request.getDefaultUnit();
     if (defaultUnit == null && base != null) {
       defaultUnit = base.getDefaultUnit();
     }
@@ -300,12 +314,16 @@ public class UserProductService {
       throw new BusinessException(ErrorCode.DEFAULT_UNIT_REQUIRED);
     }
 
-    @Nullable Integer calories = request.calories();
-    if (calories == null && base != null) {
+    @Nullable Integer calories;
+    if (request.hasCalories()) {
+      calories = request.getCalories();
+    } else if (base != null) {
       calories = base.getCalories();
+    } else {
+      calories = null;
     }
 
-    @Nullable CaloriesPerEnum caloriesPer = request.caloriesPer();
+    @Nullable CaloriesPerEnum caloriesPer = request.getCaloriesPer();
     if (caloriesPer == null && base != null) {
       caloriesPer = base.getCaloriesPer();
     }
@@ -325,8 +343,8 @@ public class UserProductService {
     product.setDefaultUnit(defaultUnit);
     product.setCalories(calories);
     product.setCaloriesPer(caloriesPer);
-    @Nullable Boolean shareWithListMembers = request.shareWithListMembers();
-    @Nullable Boolean shareWithFriends = request.shareWithFriends();
+    @Nullable Boolean shareWithListMembers = request.getShareWithListMembers();
+    @Nullable Boolean shareWithFriends = request.getShareWithFriends();
     product.setShareWithListMembers(shareWithListMembers != null ? shareWithListMembers : false);
     product.setShareWithFriends(shareWithFriends != null ? shareWithFriends : false);
     product.setIsActive(true);
@@ -337,20 +355,27 @@ public class UserProductService {
   }
 
   /**
-   * Edita parcialmente un producto de usuario aplicando solo los campos no nulos del request.
+   * Edita parcialmente un producto de usuario distinguiendo campo ausente, {@code null} y valor.
    *
    * <p>Busca el producto por su identificador sin filtrar por estado, por lo que un propietario
    * puede editar también productos inactivos (por ejemplo para reactivarlos con {@code
    * isActive=true}). La propiedad se verifica contra el usuario autenticado, que no modifica el
-   * propietario almacenado. {@code basedOnBaseId} es una traza inmutable que se ignora en silencio
-   * si se envía.
+   * propietario almacenado. Un campo ausente no se toca; un campo con {@code null} se vacía en
+   * {@code description}, {@code categoryId} y {@code calories}, y se rechaza con {@code
+   * VALIDATION_FAILED} en {@code name}, {@code defaultUnit} y {@code caloriesPer}; un campo con
+   * valor se actualiza. {@code description: ""} equivale a vaciar la descripción. Los booleanos
+   * {@code shareWithListMembers}, {@code shareWithFriends} e {@code isActive} se actualizan si
+   * llegan con valor y se ignoran si llegan con {@code null}. {@code basedOnBaseId} es una traza
+   * inmutable que se ignora en silencio si se envía.
    *
    * @param publicId identificador público del producto de usuario a editar
    * @param userId identificador del usuario autenticado que solicita la edición
-   * @param request petición con los campos a modificar; solo los no nulos se aplican
+   * @param request petición con los campos a modificar, con presencia por campo
    * @return DTO del producto de usuario tras aplicar los cambios
    * @throws BusinessException con ErrorCode.USER_PRODUCT_NOT_FOUND si el producto no existe
    * @throws BusinessException con ErrorCode.OWNER_MISMATCH si el producto pertenece a otro usuario
+   * @throws BusinessException con ErrorCode.VALIDATION_FAILED si un campo no anulable llega con
+   *     {@code null}
    * @throws BusinessException con ErrorCode.INVALID_CATEGORY si la categoría indicada no existe
    */
   @Transactional
@@ -364,57 +389,82 @@ public class UserProductService {
       throw new BusinessException(ErrorCode.OWNER_MISMATCH);
     }
 
-    @Nullable String name = request.name();
-    if (name != null) {
+    if (request.hasName()) {
+      @Nullable String name = request.getName();
+      if (name == null) {
+        throw new BusinessException(
+            ErrorCode.VALIDATION_FAILED, "Field 'name' cannot be null when present");
+      }
       product.setName(name);
     }
 
-    @Nullable String description = request.description();
-    if (description != null) {
-      product.setDescription(description);
+    if (request.hasDescription()) {
+      @Nullable String description = request.getDescription();
+      if (description == null || description.isEmpty()) {
+        product.setDescription(null);
+      } else {
+        product.setDescription(description);
+      }
     }
 
-    @Nullable UUID categoryId = request.categoryId();
-    if (categoryId != null) {
-      Category category =
-          categoryRepository
-              .findByPublicId(categoryId)
-              .orElseThrow(
-                  () ->
-                      new BusinessException(
-                          ErrorCode.INVALID_CATEGORY,
-                          "Category with public id " + categoryId + " not found"));
-      product.setCategoryId(Objects.requireNonNull(category.getId()));
+    if (request.hasCategoryId()) {
+      @Nullable UUID categoryId = request.getCategoryId();
+      if (categoryId == null) {
+        product.setCategoryId(null);
+      } else {
+        Category category =
+            categoryRepository
+                .findByPublicId(categoryId)
+                .orElseThrow(
+                    () ->
+                        new BusinessException(
+                            ErrorCode.INVALID_CATEGORY,
+                            "Category with public id " + categoryId + " not found"));
+        product.setCategoryId(Objects.requireNonNull(category.getId()));
+      }
     }
 
-    @Nullable UnitEnum defaultUnit = request.defaultUnit();
-    if (defaultUnit != null) {
+    if (request.hasDefaultUnit()) {
+      @Nullable UnitEnum defaultUnit = request.getDefaultUnit();
+      if (defaultUnit == null) {
+        throw new BusinessException(
+            ErrorCode.VALIDATION_FAILED, "Field 'defaultUnit' cannot be null when present");
+      }
       product.setDefaultUnit(defaultUnit);
     }
 
-    @Nullable Integer calories = request.calories();
-    if (calories != null) {
-      product.setCalories(calories);
+    if (request.hasCalories()) {
+      product.setCalories(request.getCalories());
     }
 
-    @Nullable CaloriesPerEnum caloriesPer = request.caloriesPer();
-    if (caloriesPer != null) {
+    if (request.hasCaloriesPer()) {
+      @Nullable CaloriesPerEnum caloriesPer = request.getCaloriesPer();
+      if (caloriesPer == null) {
+        throw new BusinessException(
+            ErrorCode.VALIDATION_FAILED, "Field 'caloriesPer' cannot be null when present");
+      }
       product.setCaloriesPer(caloriesPer);
     }
 
-    @Nullable Boolean shareWithListMembers = request.shareWithListMembers();
-    if (shareWithListMembers != null) {
-      product.setShareWithListMembers(shareWithListMembers);
+    if (request.hasShareWithListMembers()) {
+      @Nullable Boolean shareWithListMembers = request.getShareWithListMembers();
+      if (shareWithListMembers != null) {
+        product.setShareWithListMembers(shareWithListMembers);
+      }
     }
 
-    @Nullable Boolean shareWithFriends = request.shareWithFriends();
-    if (shareWithFriends != null) {
-      product.setShareWithFriends(shareWithFriends);
+    if (request.hasShareWithFriends()) {
+      @Nullable Boolean shareWithFriends = request.getShareWithFriends();
+      if (shareWithFriends != null) {
+        product.setShareWithFriends(shareWithFriends);
+      }
     }
 
-    @Nullable Boolean isActive = request.isActive();
-    if (isActive != null) {
-      product.setIsActive(isActive);
+    if (request.hasIsActive()) {
+      @Nullable Boolean isActive = request.getIsActive();
+      if (isActive != null) {
+        product.setIsActive(isActive);
+      }
     }
 
     UserProduct saved = userProductRepository.save(product);

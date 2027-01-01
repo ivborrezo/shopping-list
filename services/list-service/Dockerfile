@@ -1,13 +1,12 @@
 # syntax=docker/dockerfile:1.4
 
 # ─── stage build ────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk AS builder
+FROM maven:3.9.16-eclipse-temurin-21 AS builder
 WORKDIR /app
-COPY .mvn .mvn
-COPY mvnw pom.xml ./
+COPY pom.xml ./
 COPY src src
-RUN --mount=type=cache,target=/root/.m2 \
-    chmod +x mvnw && ./mvnw clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2/repository \
+    mvn clean package -DskipTests
 
 # ─── stage runtime ──────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS runtime

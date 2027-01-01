@@ -10,13 +10,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ListItemRepository extends JpaRepository<ListItem, Long> {
 
   /**
-   * Recupera los ítems de una lista con los pendientes primero y, dentro de cada grupo, por orden
-   * de inserción (id interno ascendente).
+   * Recupera los ítems de una lista con los pendientes primero y después los comprados y, dentro de
+   * cada grupo, por instante de alta ascendente y, a igualdad de {@code createdAt}, por orden de
+   * inserción (id interno ascendente).
    *
    * @param listId id interno de la lista
    * @return ítems de la lista en el orden indicado
    */
-  List<ListItem> findByListIdOrderByPurchasedAscIdAsc(Long listId);
+  List<ListItem> findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(Long listId);
 
   /**
    * Busca un ítem por su identificador público.

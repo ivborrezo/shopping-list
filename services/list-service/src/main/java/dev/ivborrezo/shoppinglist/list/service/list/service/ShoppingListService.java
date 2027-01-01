@@ -119,7 +119,7 @@ public class ShoppingListService {
       throw new BusinessException(ErrorCode.OWNER_MISMATCH);
     }
     List<ListItem> items =
-        listItemRepository.findByListIdOrderByPurchasedAscIdAsc(
+        listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(
             Objects.requireNonNull(list.getId()));
     return ShoppingListResponse.from(list, items);
   }
@@ -158,7 +158,7 @@ public class ShoppingListService {
               saved.getName()));
     }
     List<ListItem> items =
-        listItemRepository.findByListIdOrderByPurchasedAscIdAsc(
+        listItemRepository.findByListIdOrderByPurchasedAscCreatedAtAscIdAsc(
             Objects.requireNonNull(saved.getId()));
     return ShoppingListResponse.from(saved, items);
   }

@@ -142,11 +142,12 @@ Si `envFile` no resuelve rutas relativas en tu sistema, usa
 docker compose up -d
 ```
 
-Esto levanta los siete contenedores del sistema: `shopping-list-auth-db` y
+Esto levanta los ocho contenedores del sistema: `shopping-list-auth-db` y
 `shopping-list-auth-service` (PostgreSQL y Keycloak, el proveedor de
 identidad), `shopping-list-product-db` (PostgreSQL),
 `shopping-list-product-service`, `shopping-list-list-db` (PostgreSQL),
-`shopping-list-list-service` y `shopping-list-api-gateway`. Toda la API se
+`shopping-list-list-service`, `shopping-list-api-gateway` y
+`shopping-list-mailpit` (correo de pruebas). Toda la API se
 consume por `http://localhost:8080`; los servicios de dominio no publican su
 puerto HTTP en el host y `auth-service` queda en `127.0.0.1:8083` para las
 redirecciones OIDC.
@@ -168,7 +169,7 @@ rebuild.
 **Verificación:**
 
 ```bash
-docker compose ps                          # 7 contenedores healthy/Up
+docker compose ps                          # 8 contenedores healthy/Up
 docker compose logs list-service
 curl -s http://localhost:8080/actuator/health
 
